@@ -26,7 +26,7 @@ The image shows some of the built-in themes; the settings list them all, and mor
 <img src="docs/images/en/icons.webp" alt="Choosing a custom collection icon" width="460">
 
 - Library names become section headings, nested collections get indent guides, and built-in rows such as Trash are dimmed.
-- Right-click a collection → "Set Icon…" to pick one of 105 line icons (in 16 colors) or any emoji.
+- Right-click a collection → "Set Icon…" to pick one of 121 line icons (in 16 colors) or any emoji.
 - Icons are saved on this computer only and don't sync.
 
 ### Reader
