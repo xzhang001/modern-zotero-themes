@@ -37,6 +37,18 @@
               "strict_max_version": "10.0.*"
             }
           }
+        },
+        {
+          "version": "0.16.2",
+          "update_link": "https://github.com/xzhang001/modern-zotero-themes/releases/download/v0.16.2/modern-zotero-themes-0.16.2.xpi",
+          "update_hash": "sha256:d9eb767a1d14af52b8bc8788bdc48144c4e71d2db1ee5c7eaf4cc610853e97d6",
+          "update_info_url": "https://github.com/xzhang001/modern-zotero-themes/releases/tag/v0.16.2",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "7.0",
+              "strict_max_version": "10.0.*"
+            }
+          }
         }
       ]
     }
