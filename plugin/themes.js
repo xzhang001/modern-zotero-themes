@@ -209,6 +209,11 @@
     return contrastPairs.map(([fg, bg, min]) => ({ fg, bg, min, ratio: contrast(colors[fg], colors[bg]) }))
       .filter(issue => issue.ratio < issue.min);
   }
+  // hex mixed with black by `percent`.
+  function shade(hex, percent) {
+    return "#" + hex.slice(1, 7).match(/../g)
+      .map(v => Math.round(parseInt(v, 16) * (100 - percent) / 100).toString(16).padStart(2, "0")).join("");
+  }
   // User color overrides: a JSON object of known color keys to #rrggbb. Throws on anything else.
   function parseOverrides(input) {
     const value = typeof input === "string" ? JSON.parse(input || "{}") : input;
@@ -227,9 +232,22 @@
   function customize(theme, overrides) {
     const o = parseOverrides(overrides);
     if (!Object.keys(o).length) return theme;
-    const colors = { ...theme.colors };
-    if (o.accent && !o.selected && colors.selected === colors.accent) colors.selected = o.accent;
-    Object.assign(colors, o);
+    const colors = { ...theme.colors, ...o };
+    // A new accent drives selection and the text on it unless the palette sets them. Selection is darkened
+    // until white selected text and Zotero's white selected-row icons stay readable on it.
+    if (o.accent) {
+      if (!o.onAccent) {
+        const dark = theme.mode === "dark" ? theme.colors.background : theme.colors.text;
+        colors.onAccent = contrast("#ffffff", o.accent) >= contrast(dark, o.accent) ? "#ffffff" : dark;
+      }
+      if (!o.selected) {
+        const text = o.selectedText || "#ffffff";
+        let mix = 0;
+        while (mix < 100 && contrast(text, shade(o.accent, mix)) < 4.5) mix += 5;
+        colors.selected = shade(o.accent, mix);
+        if (!o.selectedText) colors.selectedText = text;
+      }
+    }
     return validate({ ...theme, colors });
   }
   const api = Object.freeze({ themes, get, validate, css, readerTheme, contrast, contrastIssues, parseOverrides, customize });
