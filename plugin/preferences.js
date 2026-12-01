@@ -17,12 +17,17 @@ window.MZTPreferences = {
       emptyFields: "空字段", emptyHide: "隐藏", emptyShow: "显示",
       folderIcons: "文件夹图标", iconsColor: "彩色", iconsMono: "单色",
       readingProgress: "阅读进度条", progressShow: "显示", progressHide: "隐藏",
+      accent: "强调色", palette: "自定义配色…", reset: "重置", apply: "应用",
+      paletteError: e => `配色无效：${e}`,
+      lowContrast: list => `对比度不足，可能难以阅读：${list}`,
       saved: "✓ 已保存", inactive: "主题插件已停用",
       modes: { light: "浅色", dark: "深色" },
       modeNames: { light: "浅色", dark: "深色" },
       mismatch: m => `Zotero 自身外观为${m.current}，部分图标、PDF 页面和其他窗口仍会显示为${m.current}。`,
       matchMode: m => `改为${m.wanted}`
     } : {
+      paletteError: e => `Invalid palette: ${e}`,
+      lowContrast: list => `Low contrast, may be hard to read: ${list}`,
       saved: "✓ Saved", inactive: "The theme plugin is disabled",
       pageOriginalMeta: "The PDF's own colors", pageZoteroMeta: "Reader's Aa menu",
       modes: { light: "light", dark: "dark" },
@@ -156,6 +161,34 @@ window.MZTPreferences = {
     pageTile("zotero", copy.pageZotero || "Zotero setting", copy.pageZoteroMeta, null);
     radioGroup(pageOptions, "pageTheme");
 
+    // Custom colors: accent picker, a JSON palette of overrides, and contrast warnings for the result.
+    const accentInput = root.querySelector("#mzt-accent");
+    const paletteToggle = root.querySelector("#mzt-palette-toggle");
+    const palette = root.querySelector("#mzt-palette");
+    const paletteJSON = root.querySelector("#mzt-palette-json");
+    const customMessage = root.querySelector("#mzt-custom-message");
+    let paletteError = "";
+    const overrides = () => { try { return api.parseOverrides(api.settings().customColors); } catch { return {}; } };
+    const saveOverrides = value => {
+      try { save(["customColors", JSON.stringify(value)]); paletteError = ""; }
+      catch (error) { paletteError = copy.paletteError(error.message); }
+      render();
+    };
+    accentInput.addEventListener("change", () => saveOverrides({ ...overrides(), accent: accentInput.value }));
+    paletteToggle.addEventListener("click", () => {
+      palette.hidden = !palette.hidden;
+      paletteToggle.setAttribute("aria-expanded", String(!palette.hidden));
+      if (!palette.hidden) paletteJSON.value = JSON.stringify(overrides(), null, 2);
+    });
+    root.querySelector("#mzt-palette-apply").addEventListener("click", () => {
+      try { saveOverrides(api.parseOverrides(paletteJSON.value)); }
+      catch (error) { paletteError = copy.paletteError(error.message); render(); }
+    });
+    root.querySelector("#mzt-custom-reset").addEventListener("click", () => {
+      paletteJSON.value = "{}";
+      saveOverrides({});
+    });
+
     const notice = root.querySelector("#mzt-appearance-notice");
     const noticeText = root.querySelector("#mzt-appearance-message");
     const noticeButton = root.querySelector("#mzt-appearance-fix");
@@ -165,7 +198,7 @@ window.MZTPreferences = {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     function render() {
       const available = Zotero.ModernZoteroThemes === api;
-      for (const control of root.querySelectorAll("button:not([role=tab])")) control.disabled = !available;
+      for (const control of root.querySelectorAll("button:not([role=tab]), #mzt-accent, #mzt-palette-json")) control.disabled = !available;
       if (!available) {
         clearTimeout(statusTimer);
         status.textContent = copy.inactive;
@@ -204,6 +237,13 @@ window.MZTPreferences = {
         tile.setAttribute("aria-checked", String(tile === pageChoice));
         tile.tabIndex = tile === pageChoice ? 0 : -1;
       }
+
+      const custom = api.activeTheme();
+      accentInput.value = custom.colors.accent;
+      const issues = api.contrastIssues(custom.colors)
+        .map(i => `${i.fg}/${i.bg} ${i.ratio.toFixed(1)}:1 (< ${i.min}:1)`).join(", ");
+      customMessage.textContent = paletteError || (issues ? copy.lowContrast(issues) : "");
+      customMessage.hidden = !customMessage.textContent;
 
       for (const card of cards.children) {
         card.setAttribute("aria-checked", String(card.dataset.value === activeTheme.id));

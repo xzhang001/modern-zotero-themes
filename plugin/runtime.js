@@ -6,7 +6,7 @@
     const assetQuery = `?v=${encodeURIComponent(version || "dev")}.${Date.now()}`;
     const prefix = "extensions.modernZoteroThemes.";
     const defaults = { theme: "modern-light", layout: "modern", emptyFields: "hide", folderIcons: "color", pageTheme: "zotero",
-      readingProgress: "show" };
+      readingProgress: "show", customColors: "{}" };
     const layouts = ["modern", "classic"];
     const emptyFieldModes = ["hide", "show"];
     const folderIconModes = ["color", "mono"];
@@ -65,11 +65,17 @@
       Services.prefs.setStringPref(prefix + "mode", "fixed");
       for (const key of ["lightTheme", "darkTheme"]) Services.prefs.clearUserPref(prefix + key);
     }
+    // Selected theme with the user's color overrides; a broken stored palette is ignored.
+    function activeTheme(config) {
+      const base = themes.get(config.theme);
+      try { return themes.customize(base, config.customColors); }
+      catch (error) { Zotero.logError(error); return base; }
+    }
     function update() {
       for (const [win, state] of windows) {
         if (win.closed) { detach(win); continue; }
         const config = settings();
-        const theme = themes.get(config.theme);
+        const theme = activeTheme(config);
         const layout = layouts.includes(config.layout) ? config.layout : defaults.layout;
         state.tokens.textContent = themes.css(theme);
         state.iconStyles.textContent = collectionIcons.css(theme.mode);
@@ -383,6 +389,9 @@
     const api = {
       themes: themes.themes,
       settings,
+      activeTheme: () => activeTheme(settings()),
+      contrastIssues: themes.contrastIssues,
+      parseOverrides: themes.parseOverrides,
       set(key, value) {
         if (!active) return;
         if (!Object.prototype.hasOwnProperty.call(defaults, key)) throw new Error("Unknown setting");
@@ -401,6 +410,7 @@
         else if (key === "pageTheme") {
           if (!pageModes.includes(value) && !themes.themes.some(t => t.id === value)) throw new Error("Invalid page theme");
         }
+        else if (key === "customColors") value = JSON.stringify(themes.parseOverrides(value));
         else if (!themes.themes.some(t => t.id === value)) throw new Error("Invalid theme");
         Services.prefs.setStringPref(prefix + key, value);
       },

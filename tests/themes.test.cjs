@@ -61,3 +61,18 @@ test('every theme has a readable reading page and exposes it as a Zotero reader 
   }
   assert.throws(() => themes.validate({ ...themes.themes[0], page: { background: '#fff', foreground: '#000000' } }));
 });
+test('custom color overrides', () => {
+  const base = themes.get('modern-light');
+  assert.equal(themes.customize(base, '{}'), base);
+  const t = themes.customize(base, { accent: '#0055AA' });
+  assert.equal(t.colors.accent, '#0055aa');
+  assert.equal(t.colors.selected, '#0055aa', 'accent-only override follows selection when they matched');
+  assert.equal(themes.customize(themes.get('modern-dark'), { accent: '#ffcc00' }).colors.selected, '#6450a8');
+  assert.throws(() => themes.parseOverrides('{"nope":"#000000"}'));
+  assert.throws(() => themes.parseOverrides('{"accent":"red"}'));
+  assert.throws(() => themes.parseOverrides('[]'));
+  assert.throws(() => themes.parseOverrides('{bad'));
+  for (const theme of themes.themes) assert.deepEqual(themes.contrastIssues(theme.colors), [], theme.name);
+  const issues = themes.contrastIssues(themes.customize(base, { accent: '#ffff00' }).colors);
+  assert.ok(issues.some(i => i.fg === 'onAccent' && i.bg === 'accent'));
+});

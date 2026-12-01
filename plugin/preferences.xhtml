@@ -19,6 +19,19 @@
             <html:p id="mzt-appearance-message"/>
             <html:button id="mzt-appearance-fix" type="button"/>
           </html:div>
+          <html:div id="mzt-custom">
+            <html:div class="mzt-custom-row">
+              <html:label for="mzt-accent" class="mzt-row-title" data-mzt-text="accent">Accent color</html:label>
+              <html:input id="mzt-accent" type="color"/>
+              <html:button id="mzt-palette-toggle" type="button" aria-expanded="false" aria-controls="mzt-palette" data-mzt-text="palette">Custom palette…</html:button>
+              <html:button id="mzt-custom-reset" type="button" data-mzt-text="reset">Reset</html:button>
+            </html:div>
+            <html:div id="mzt-palette" hidden="hidden">
+              <html:textarea id="mzt-palette-json" rows="6" spellcheck="false" aria-labelledby="mzt-palette-toggle"/>
+              <html:button id="mzt-palette-apply" type="button" data-mzt-text="apply">Apply</html:button>
+            </html:div>
+            <html:p id="mzt-custom-message" role="alert"/>
+          </html:div>
         </html:div>
         <html:div id="mzt-panel-page" role="tabpanel" aria-labelledby="mzt-tab-page">
           <html:div id="mzt-page-options" role="radiogroup" aria-labelledby="mzt-tab-page"/>

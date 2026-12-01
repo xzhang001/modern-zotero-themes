@@ -47,6 +47,7 @@ The image shows some of the built-in themes; the settings list them all, and mor
 <img src="docs/images/en/settings.webp" alt="The Modern Themes settings page" width="460">
 
 - Pick a theme or a reading page from preview cards; changes apply instantly.
+- Override the accent color, or paste a JSON palette (e.g. `{"accent": "#0a7d5a", "background": "#fbfaf7"}`) to recolor any theme. Combinations under 4.5:1 contrast (3:1 for faint text) get a warning.
 - If Zotero's own appearance (Settings → General → Appearance) doesn't match the theme's light/dark mode, a notice offers a one-click fix.
 
 ### What stays untouched

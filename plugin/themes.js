@@ -190,7 +190,49 @@
     validate(theme);
     return { id: "mzt-" + theme.id, label: theme.name, background: theme.page.background, foreground: theme.page.foreground };
   }
-  const api = Object.freeze({ themes, get, validate, css, readerTheme });
+  // WCAG contrast ratio of two #rrggbb colors (alpha ignored).
+  function luminance(hex) {
+    return hex.slice(1, 7).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  }
+  function contrast(a, b) {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  // Pairs every theme must keep readable: [foreground, background, minimum ratio].
+  const contrastPairs = [["text", "background", 4.5], ["muted", "background", 4.5], ["muted", "sidebar", 4.5],
+    ["selectedText", "selected", 4.5], ["text", "inactiveSelected", 4.5], ["onAccent", "accent", 4.5],
+    ["error", "errorBackground", 4.5], ["error", "background", 4.5],
+    ["subtle", "background", 3], ["subtle", "sidebar", 3], ["subtle", "toolbar", 3], ["subtle", "elevated", 3]];
+  function contrastIssues(colors) {
+    return contrastPairs.map(([fg, bg, min]) => ({ fg, bg, min, ratio: contrast(colors[fg], colors[bg]) }))
+      .filter(issue => issue.ratio < issue.min);
+  }
+  // User color overrides: a JSON object of known color keys to #rrggbb. Throws on anything else.
+  function parseOverrides(input) {
+    const value = typeof input === "string" ? JSON.parse(input || "{}") : input;
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Palette must be a JSON object");
+    const out = {};
+    for (const [key, color] of Object.entries(value)) {
+      if (!required.includes(key)) throw new Error(`Unknown color: ${key}`);
+      if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)
+        && !(key === "shadow" && /^#[0-9a-f]{8}$/i.test(color))) throw new Error(`Invalid color: ${key}`);
+      out[key] = color.toLowerCase();
+    }
+    return out;
+  }
+  // The theme with overrides applied. An accent-only override also moves selection when the theme
+  // uses its accent as the selection color, so the two don't drift apart.
+  function customize(theme, overrides) {
+    const o = parseOverrides(overrides);
+    if (!Object.keys(o).length) return theme;
+    const colors = { ...theme.colors };
+    if (o.accent && !o.selected && colors.selected === colors.accent) colors.selected = o.accent;
+    Object.assign(colors, o);
+    return validate({ ...theme, colors });
+  }
+  const api = Object.freeze({ themes, get, validate, css, readerTheme, contrast, contrastIssues, parseOverrides, customize });
   scope.MZTThemes = api;
   if (typeof module !== "undefined") module.exports = api;
 })(this);
