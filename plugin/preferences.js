@@ -161,7 +161,6 @@ window.MZTPreferences = {
     pageTile("zotero", copy.pageZotero || "Zotero setting", copy.pageZoteroMeta, null);
     radioGroup(pageOptions, "pageTheme");
 
-    // Custom colors: accent picker, a JSON palette of overrides, and contrast warnings for the result.
     // Custom accent: color picker or typed hex, with contrast warnings for the result.
     const accentInput = root.querySelector("#mzt-accent");
     const accentHex = root.querySelector("#mzt-accent-hex");
