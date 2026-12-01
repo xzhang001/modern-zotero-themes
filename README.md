@@ -47,6 +47,7 @@ The image shows some of the built-in themes; the settings list them all, and mor
 <img src="docs/images/en/settings.webp" alt="The Modern Themes settings page" width="460">
 
 - Pick a theme or a reading page from preview cards; changes apply instantly.
+- Override the accent color with the picker or a hex code; selection and text colors adjust to stay readable, and low-contrast picks get a warning.
 - If Zotero's own appearance (Settings → General → Appearance) doesn't match the theme's light/dark mode, a notice offers a one-click fix.
 
 ### What stays untouched

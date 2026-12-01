@@ -17,12 +17,17 @@ window.MZTPreferences = {
       emptyFields: "空字段", emptyHide: "隐藏", emptyShow: "显示",
       folderIcons: "文件夹图标", iconsColor: "彩色", iconsMono: "单色",
       readingProgress: "阅读进度条", progressShow: "显示", progressHide: "隐藏",
+      accent: "强调色", reset: "重置",
+      paletteError: e => `无效的颜色：${e}`,
+      lowContrast: list => `对比度不足，可能难以阅读：${list}`,
       saved: "✓ 已保存", inactive: "主题插件已停用",
       modes: { light: "浅色", dark: "深色" },
       modeNames: { light: "浅色", dark: "深色" },
       mismatch: m => `Zotero 自身外观为${m.current}，部分图标、PDF 页面和其他窗口仍会显示为${m.current}。`,
       matchMode: m => `改为${m.wanted}`
     } : {
+      paletteError: e => `Invalid color: ${e}`,
+      lowContrast: list => `Low contrast, may be hard to read: ${list}`,
       saved: "✓ Saved", inactive: "The theme plugin is disabled",
       pageOriginalMeta: "The PDF's own colors", pageZoteroMeta: "Reader's Aa menu",
       modes: { light: "light", dark: "dark" },
@@ -156,6 +161,28 @@ window.MZTPreferences = {
     pageTile("zotero", copy.pageZotero || "Zotero setting", copy.pageZoteroMeta, null);
     radioGroup(pageOptions, "pageTheme");
 
+    // Custom accent: color picker or typed hex, with contrast warnings for the result.
+    const accentInput = root.querySelector("#mzt-accent");
+    const accentHex = root.querySelector("#mzt-accent-hex");
+    const customMessage = root.querySelector("#mzt-custom-message");
+    let paletteError = "";
+    const saveAccent = value => {
+      try { save(["customColors", value ? JSON.stringify({ accent: value }) : "{}"]); paletteError = ""; }
+      catch (error) { paletteError = copy.paletteError(error.message); }
+      render();
+    };
+    accentInput.addEventListener("change", () => saveAccent(accentInput.value));
+    const applyHex = () => {
+      let value = accentHex.value.trim().toLowerCase();
+      if (value && !value.startsWith("#")) value = "#" + value;
+      if (/^#[0-9a-f]{3}$/.test(value)) value = "#" + value.slice(1).replace(/./g, "$&$&");
+      if (!/^#[0-9a-f]{6}$/.test(value)) { paletteError = copy.paletteError(accentHex.value); render(); return; }
+      saveAccent(value);
+    };
+    accentHex.addEventListener("change", applyHex);
+    accentHex.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); applyHex(); } });
+    root.querySelector("#mzt-custom-reset").addEventListener("click", () => saveAccent(null));
+
     const notice = root.querySelector("#mzt-appearance-notice");
     const noticeText = root.querySelector("#mzt-appearance-message");
     const noticeButton = root.querySelector("#mzt-appearance-fix");
@@ -165,7 +192,7 @@ window.MZTPreferences = {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     function render() {
       const available = Zotero.ModernZoteroThemes === api;
-      for (const control of root.querySelectorAll("button:not([role=tab])")) control.disabled = !available;
+      for (const control of root.querySelectorAll("button:not([role=tab]), #mzt-accent, #mzt-accent-hex")) control.disabled = !available;
       if (!available) {
         clearTimeout(statusTimer);
         status.textContent = copy.inactive;
@@ -204,6 +231,14 @@ window.MZTPreferences = {
         tile.setAttribute("aria-checked", String(tile === pageChoice));
         tile.tabIndex = tile === pageChoice ? 0 : -1;
       }
+
+      const custom = api.activeTheme();
+      accentInput.value = custom.colors.accent;
+      if (customMessage.ownerDocument.activeElement !== accentHex || !paletteError) accentHex.value = custom.colors.accent;
+      const issues = api.contrastIssues(custom.colors)
+        .map(i => `${i.fg}/${i.bg} ${i.ratio.toFixed(1)}:1 (< ${i.min}:1)`).join(", ");
+      customMessage.textContent = paletteError || (issues ? copy.lowContrast(issues) : "");
+      customMessage.hidden = !customMessage.textContent;
 
       for (const card of cards.children) {
         card.setAttribute("aria-checked", String(card.dataset.value === activeTheme.id));
