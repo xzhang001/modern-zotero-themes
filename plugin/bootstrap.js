@@ -12,10 +12,11 @@ async function startup({ id, version, rootURI }) {
   Services.scriptloader.loadSubScript(rootURI + "themes.js", scope);
   Services.scriptloader.loadSubScript(rootURI + "collection-icons.js", scope);
   Services.scriptloader.loadSubScript(rootURI + "reading-progress.js", scope);
+  Services.scriptloader.loadSubScript(rootURI + "theme-editor.js", scope);
   Services.scriptloader.loadSubScript(rootURI + "runtime.js", scope);
   modernThemes = scope.MZTCreateRuntime({
     Zotero, Services, Ci, Cu: Components.utils, rootURI, id, version, themes: scope.MZTThemes, collectionIcons: scope.MZTCollectionIcons,
-    readingProgress: scope.MZTReadingProgress, paneImage: "chrome://modern-zotero-themes/content/icons/palette.svg"
+    readingProgress: scope.MZTReadingProgress, themeEditor: scope.MZTThemeEditor, paneImage: "chrome://modern-zotero-themes/content/icons/palette.svg"
   });
   try {
     await modernThemes.start();

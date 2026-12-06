@@ -190,7 +190,95 @@
     validate(theme);
     return { id: "mzt-" + theme.id, label: theme.name, background: theme.page.background, foreground: theme.page.foreground };
   }
-  const api = Object.freeze({ themes, get, validate, css, readerTheme });
+  // WCAG contrast ratio of two #rrggbb colors (a shadow's alpha is ignored).
+  function luminance(hex) {
+    return hex.slice(1, 7).match(/../g).map(v => parseInt(v, 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  }
+  function contrast(a, b) {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  // An error whose `code` (and `detail`) the settings pane turns into a message in the user's language.
+  function fail(code, detail = "") {
+    const error = new Error(detail ? `${code}: ${detail}` : code);
+    error.code = code;
+    error.detail = detail;
+    return error;
+  }
+  const isColor = (key, color) => typeof color === "string"
+    && (/^#[0-9a-f]{6}$/i.test(color) || key === "shadow" && /^#[0-9a-f]{8}$/i.test(color));
+  // One theme's color overrides: known color keys to colors. Throws on anything else.
+  function parseOverrides(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw fail("colors");
+    const out = {};
+    for (const [key, color] of Object.entries(value)) {
+      if (!required.includes(key)) throw fail("unknownColor", key);
+      if (!isColor(key, color)) throw fail("invalidColor", key);
+      out[key] = color.toLowerCase();
+    }
+    return out;
+  }
+  // The theme with the user's overrides; the same object when there are none.
+  function customize(theme, overrides) {
+    const o = parseOverrides(overrides || {});
+    for (const key of Object.keys(o)) if (o[key] === theme.colors[key]) delete o[key];
+    if (!Object.keys(o).length) return theme;
+    return validate({ ...theme, colors: { ...theme.colors, ...o }, customized: Object.keys(o) });
+  }
+  // hex mixed with black by `percent`.
+  function shade(hex, percent) {
+    return "#" + hex.slice(1, 7).match(/../g)
+      .map(v => Math.round(parseInt(v, 16) * (100 - percent) / 100).toString(16).padStart(2, "0")).join("");
+  }
+  // Colors that follow a new accent: the text on it (white or the theme's dark tone, whichever reads
+  // better) and the selection, darkened until the selected text (white in every theme, as are Zotero's
+  // selected-row icons) stays readable. The theme's own accent gives back the theme's own colors.
+  // After PR #5 by noahweidig.
+  function accentDerived(theme, accent) {
+    const c = theme.colors;
+    accent = accent.toLowerCase();
+    if (accent === c.accent) return { onAccent: c.onAccent, selected: c.selected };
+    const dark = theme.mode === "dark" ? c.background : c.text;
+    let mix = 0;
+    while (mix < 100 && contrast(c.selectedText, shade(accent, mix)) < 4.5) mix += 5;
+    return {
+      onAccent: contrast("#ffffff", accent) >= contrast(dark, accent) ? "#ffffff" : dark,
+      selected: contrast(c.selectedText, shade(accent, mix)) >= 4.5 ? shade(accent, mix) : c.selected
+    };
+  }
+  // A theme the user made or imported, as stored or read from a file: { name, mode, colors, page }.
+  // `base` (a built-in theme ID) fills in the mode and any colors left out, so a hand-written file can
+  // name just the colors it changes. Throws with a message for the user on anything else.
+  const fileType = "modern-zotero-theme";
+  function userTheme(input, id) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw fail("notTheme");
+    if (input.type !== undefined && input.type !== fileType) throw fail("notTheme");
+    const base = input.base === undefined ? null : themes.find(t => t.id === input.base);
+    if (input.base !== undefined && !base) throw fail("unknownBase", String(input.base));
+    const name = typeof input.name === "string" ? input.name.trim().slice(0, 60) : "";
+    if (!name) throw fail("name");
+    const colors = { ...base?.colors, ...parseOverrides(input.colors ?? {}) };
+    const mode = input.mode ?? base?.mode;
+    if (!["light", "dark"].includes(mode)) throw fail("mode");
+    const missing = required.filter(key => !colors[key]);
+    if (missing.length) throw fail("missingColors", missing.join(", "));
+    const page = input.page ?? base?.page ?? { background: colors.background, foreground: colors.text.slice(0, 7) };
+    const theme = { id, name, mode, author: "", colors, page: { background: page.background, foreground: page.foreground } };
+    for (const key of ["background", "foreground"]) {
+      if (!/^#[0-9a-f]{6}$/i.test(theme.page[key] || "")) throw fail("page", key);
+      theme.page[key] = theme.page[key].toLowerCase();
+    }
+    return validate(theme);
+  }
+  // The file a theme is exported to; userTheme() reads it back.
+  function exportTheme(theme) {
+    return JSON.stringify({ type: fileType, version: 1, name: theme.name, mode: theme.mode,
+      colors: Object.fromEntries(required.map(key => [key, theme.colors[key]])), page: { ...theme.page } }, null, 2);
+  }
+  const api = Object.freeze({ themes, get, validate, css, readerTheme, colorKeys: required, isColor, contrast,
+    parseOverrides, customize, accentDerived, userTheme, exportTheme });
   scope.MZTThemes = api;
   if (typeof module !== "undefined") module.exports = api;
 })(this);

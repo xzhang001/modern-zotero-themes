@@ -111,6 +111,8 @@
   :root[data-mzt-layout="modern"] #zotero-collections-tree .row.selected:is(.first-selected, .last-selected) {
     border-radius: 6px;
   }
+  :root[data-mzt-layout="modern"][data-mzt-preview-focus="items"] #zotero-items-tree .row.selected:not(.drop):not(.flashing),
+  :root[data-mzt-layout="modern"][data-mzt-preview-focus="collections"] #zotero-collections-tree .row.selected:not(.drop):not(.flashing),
   :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, #zotero-items-tree):focus-within
     .row.selected:not(.drop):not(.flashing) {
     box-shadow: none;

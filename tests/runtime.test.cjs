@@ -85,6 +85,7 @@ function fakeWindow(dark = false, tree = null) {
       createElementNS() { return { remove() { children.splice(children.indexOf(this), 1); } }; }
     },
     matchMedia() { return media; },
+    focus() {},
     addEventListener(name, cb) { events.set(name, cb); },
     removeEventListener(name) { events.delete(name); }
   };
@@ -126,7 +127,7 @@ function fakeReaderInstance(doc) {
     _iframeWindow: {}, _initPromise: Promise.resolve(), _internalReader: internal };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
-function setup(windows = [fakeWindow()], { readingProgress } = {}) {
+function setup(windows = [fakeWindow()], { readingProgress, themeEditor } = {}) {
   const prefs = new Map();
   const observers = new Map();
   const panes = new Map();
@@ -144,7 +145,7 @@ function setup(windows = [fakeWindow()], { readingProgress } = {}) {
   scriptSecurityManager: { getSystemPrincipal: () => ({}) } };
   const Ci = { nsILoadInfo: { SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL: 32 }, nsIContentPolicy: { TYPE_OTHER: 1 } };
   const Zotero = {
-    getMainWindows: () => windows, logError: error => { throw error; },
+    getMainWindows: () => windows, getMainWindow: () => windows[0], logError: error => { throw error; },
     File: { async getContentsAsync(channel, charset) {
       assert.equal(charset, 'UTF-8');
       const file = channel.uri.match(/^jar:file:\/\/\/plugin\.xpi!\/styles\/(reader|viewer|note)\.css$/)?.[1];
@@ -161,14 +162,14 @@ function setup(windows = [fakeWindow()], { readingProgress } = {}) {
   };
   return { windows, prefs, observers, panes, Zotero, runtime: createRuntime({
     Zotero, Services, Ci, Cu: { cloneInto: value => structuredClone(value) }, rootURI: 'jar:file:///plugin.xpi!/', id: 'test', version: '1.2.3', themes, collectionIcons,
-    readingProgress, paneImage: 'chrome://modern-zotero-themes/content/icons/palette.svg'
+    readingProgress, themeEditor, paneImage: 'chrome://modern-zotero-themes/content/icons/palette.svg'
   }) };
 }
 test('startup and repeated attach load exactly one set of styles per window', async () => {
   const s = setup(); await s.runtime.start();
   s.runtime.attach(s.windows[0]);
-  // Three stylesheets, theme tokens, collection icon rules.
-  assert.equal(s.windows[0].children.length, 5);
+  // Four stylesheets, theme tokens, collection icon rules.
+  assert.equal(s.windows[0].children.length, 6);
   const [modern, layout] = s.windows[0].children.slice(0, 2).map(link => link.href);
   // Per-startup query: an upgraded XPI keeps its jar: URL, and Gecko would reuse the cached sheet.
   assert.match(modern, /^jar:file:\/\/\/plugin\.xpi!\/styles\/modern\.css\?v=1\.2\.3\.\d+$/);
@@ -595,4 +596,178 @@ test('note editors get the note sheet and theme tokens, follow settings, and are
   assert.equal(early.head.children.length, 0);
   assert.equal(early.attributes.size, 0);
   assert.equal(early.events.size, 0);
+});
+
+// The editor as the runtime drives it: it reports previews, then a save or a cancel.
+function fakeThemeEditor() {
+  const opened = [];
+  return {
+    opened,
+    open(options) {
+      const handle = { options, closed: false };
+      handle.close = () => { if (!handle.closed) { handle.closed = true; options.onCancel(); } };
+      opened.push(handle);
+      return handle;
+    }
+  };
+}
+const tokens = win => win.children[4].textContent;
+test('saved colors for a theme apply to it alone, and resetting removes them', async () => {
+  const s = setup(); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  api.setThemeOverrides('modern-light', { accent: '#0055AA', text: '#24252b' });
+  // Colors equal to the theme's own are not stored.
+  assert.deepEqual(JSON.parse(s.prefs.get('extensions.modernZoteroThemes.themeOverrides')), { 'modern-light': { accent: '#0055aa' } });
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #0055aa;/);
+  assert.deepEqual(api.theme('modern-light').customized, ['accent']);
+  api.set('theme', 'modern-dark');
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #b3a0ff;/);
+  assert.equal(api.theme('modern-dark').customized, undefined);
+  api.set('theme', 'modern-light');
+  api.setThemeOverrides('modern-light', null);
+  assert.deepEqual(JSON.parse(s.prefs.get('extensions.modernZoteroThemes.themeOverrides')), {});
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #6554c0;/);
+  s.runtime.stop();
+});
+test('invalid theme colors are refused, and broken stored ones are ignored', async () => {
+  const s = setup(); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  assert.throws(() => api.setThemeOverrides('removed-theme', { accent: '#000000' }));
+  assert.throws(() => api.setThemeOverrides('modern-light', { accent: 'red' }));
+  assert.throws(() => api.setThemeOverrides('modern-light', { nope: '#000000' }));
+  assert.throws(() => api.setThemeOverrides('modern-light', { shadow: '#00000040', accent: '#00000040' }));
+  s.prefs.set('extensions.modernZoteroThemes.themeOverrides',
+    JSON.stringify({ 'modern-light': { accent: 'red' }, 'modern-dark': { accent: '#123456' }, gone: { accent: '#123456' } }));
+  assert.equal(api.theme('modern-light').colors.accent, '#6554c0');
+  assert.equal(api.theme('modern-dark').colors.accent, '#123456');
+  s.prefs.set('extensions.modernZoteroThemes.themeOverrides', '{bad');
+  assert.equal(api.theme('modern-dark').colors.accent, '#b3a0ff');
+  s.runtime.stop();
+});
+// What the editor sends back: the theme with its colors changed.
+const edited = (theme, colors) => ({ name: theme.name, mode: theme.mode, colors: { ...theme.colors, ...colors }, page: theme.page });
+test('the theme editor previews without saving, then saves or cancels', async () => {
+  const editor = fakeThemeEditor();
+  const s = setup([fakeWindow()], { themeEditor: editor }); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  api.setThemeOverrides('modern-dark', { accent: '#9ec5ff' });
+  api.editTheme('modern-dark');
+  // Editing another theme switches to it first.
+  assert.equal(s.prefs.get('extensions.modernZoteroThemes.theme'), 'modern-dark');
+  const [first] = editor.opened;
+  assert.equal(first.options.kind, 'builtin');
+  assert.equal(first.options.reference, themes.get('modern-dark'), 'changes are marked against the built-in colors');
+  assert.equal(first.options.start.colors.accent, '#9ec5ff', 'and start from the saved ones');
+  first.options.onPreview(edited(first.options.start, { accent: '#ff7777' }));
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #ff7777;/);
+  assert.deepEqual(api.themeOverrides('modern-dark'), { accent: '#9ec5ff' });
+  first.options.onCancel();
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #9ec5ff;/);
+
+  api.editTheme('modern-dark');
+  const second = editor.opened[1];
+  second.options.onPreview(edited(second.options.start, { accent: '#ff7777' }));
+  second.options.onSave(edited(second.options.start, { accent: '#ff7777' }));
+  assert.deepEqual(api.themeOverrides('modern-dark'), { accent: '#ff7777' });
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #ff7777;/);
+  // A late preview from a closed editor changes nothing.
+  second.options.onPreview(edited(second.options.start, { accent: '#000000' }));
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #ff7777;/);
+  s.runtime.stop();
+});
+test('switching theme, closing the window or disabling ends an edit and drops its preview', async () => {
+  const editor = fakeThemeEditor();
+  const s = setup([fakeWindow()], { themeEditor: editor }); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  api.editTheme('modern-light');
+  editor.opened[0].options.onPreview(edited(themes.get('modern-light'), { accent: '#ff7777' }));
+  api.set('theme', 'modern-dark');
+  assert.ok(editor.opened[0].closed);
+  api.set('theme', 'modern-light');
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #6554c0;/);
+
+  api.editTheme('modern-light');
+  s.runtime.detach(s.windows[0]);
+  assert.ok(editor.opened[1].closed);
+  s.runtime.attach(s.windows[0]);
+  api.editTheme('modern-light');
+  s.runtime.stop();
+  assert.ok(editor.opened[2].closed);
+  assert.equal(api.editTheme('modern-light'), null);
+});
+test('user themes: created, listed, used, renamed, exported, imported and deleted', async () => {
+  const s = setup(); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  const paper = themes.get('paper');
+  const id = api.createTheme({ name: 'Warm', base: 'paper', colors: { accent: '#aa3300' } });
+  assert.match(id, /^custom-[a-z0-9]+$/);
+  assert.deepEqual(api.allThemes().map(t => t.id), [...themes.themes.map(t => t.id), id]);
+  assert.ok(api.isCustomTheme(id) && !api.isCustomTheme('paper'));
+  api.set('theme', id);
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #aa3300;/);
+  assert.equal(s.windows[0].attributes.get('data-mzt-theme'), id);
+  // Built-in color overrides don't apply to user themes.
+  assert.throws(() => api.setThemeOverrides(id, { accent: '#000000' }));
+  api.updateTheme(id, { ...edited(api.theme(id), { accent: '#123456' }), name: 'Warmer' });
+  assert.equal(api.theme(id).name, 'Warmer');
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #123456;/);
+
+  const file = api.exportTheme(id);
+  const copy = api.importTheme(file);
+  assert.notEqual(copy, id);
+  assert.deepEqual({ ...api.theme(copy), id }, api.theme(id));
+  assert.throws(() => api.importTheme('{not json'), { code: 'json' });
+  assert.throws(() => api.importTheme('{"name":"x"}'), { code: 'mode' });
+  assert.throws(() => api.importTheme('{"name":"x","base":"paper","colors":{"accent":"red"}}'), { code: 'invalidColor', detail: 'accent' });
+  assert.equal(api.allThemes().length, themes.themes.length + 2, 'failed imports add nothing');
+
+  // Deleting the theme in use falls back to the built-in default of its mode.
+  api.deleteTheme(id);
+  assert.equal(s.prefs.get('extensions.modernZoteroThemes.theme'), 'modern-light');
+  assert.ok(!api.allThemes().some(t => t.id === id));
+  assert.throws(() => api.deleteTheme('paper'));
+  assert.equal(paper.colors.accent, '#9a5b2e');
+  s.runtime.stop();
+});
+test('broken stored user themes are skipped; a deleted theme in use falls back', async () => {
+  const s = setup(); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  const good = { id: 'custom-ok', ...JSON.parse(themes.exportTheme(themes.get('nord'))), name: 'Mine' };
+  s.prefs.set('extensions.modernZoteroThemes.customThemes', JSON.stringify([
+    good, { ...good }, { ...good, id: 'Bad ID' }, { ...good, id: 'custom-broken', colors: { accent: 'red' } }, null]));
+  assert.deepEqual(api.allThemes().slice(themes.themes.length).map(t => t.id), ['custom-ok']);
+  s.prefs.set('extensions.modernZoteroThemes.customThemes', '{bad');
+  assert.equal(api.allThemes().length, themes.themes.length);
+  s.prefs.set('extensions.modernZoteroThemes.theme', 'custom-gone');
+  assert.equal(s.windows[0].attributes.get('data-mzt-theme'), 'modern-light');
+  s.runtime.stop();
+});
+test('a new theme starts from a theme, previews over the one in use, and is switched to when created', async () => {
+  const editor = fakeThemeEditor();
+  const s = setup([fakeWindow()], { themeEditor: editor }); await s.runtime.start(); const api = s.Zotero.ModernZoteroThemes;
+  api.newTheme('nord');
+  const [open] = editor.opened;
+  assert.equal(open.options.kind, 'new');
+  assert.equal(open.options.start.id, 'nord');
+  assert.deepEqual(open.options.choices.map(t => t.id), themes.themes.map(t => t.id));
+  assert.equal(s.prefs.get('extensions.modernZoteroThemes.theme'), 'modern-light', 'the theme in use stays until created');
+  open.options.onPreview({ ...edited(themes.get('nord'), { accent: '#ff7777' }), name: 'Night' });
+  assert.match(tokens(s.windows[0]), /color-scheme: dark;[\s\S]*--mzt-accent: #ff7777;/);
+  open.options.onSave({ ...edited(themes.get('nord'), { accent: '#ff7777' }), name: 'Night' });
+  const created = api.allThemes().at(-1);
+  assert.equal(created.name, 'Night');
+  assert.equal(s.prefs.get('extensions.modernZoteroThemes.theme'), created.id);
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #ff7777;/);
+
+  // Cancelling a new theme leaves nothing behind.
+  api.newTheme();
+  editor.opened[1].options.onPreview({ ...edited(themes.get('paper'), {}), name: 'x' });
+  editor.opened[1].options.onCancel();
+  assert.equal(api.allThemes().length, themes.themes.length + 1);
+  assert.match(tokens(s.windows[0]), /--mzt-accent: #ff7777;/);
+
+  // Editing a user theme saves into it; deleting from the editor removes it.
+  api.editTheme(created.id);
+  assert.equal(editor.opened[2].options.kind, 'custom');
+  editor.opened[2].options.onSave({ ...edited(created, { accent: '#00aa55' }), name: 'Night 2' });
+  assert.equal(api.theme(created.id).name, 'Night 2');
+  api.editTheme(created.id);
+  editor.opened[3].options.onDelete();
+  assert.equal(api.allThemes().length, themes.themes.length);
+  assert.equal(s.prefs.get('extensions.modernZoteroThemes.theme'), 'modern-dark');
+  s.runtime.stop();
 });

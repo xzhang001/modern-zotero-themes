@@ -8,6 +8,7 @@
     mask: var(--mzt-icon-mask) center / 16px 16px no-repeat;
     filter: none !important;
   }
+  :root[data-mzt-theme][data-mzt-preview-focus="collections"] #zotero-collections-tree .row.selected .cell-icon[data-mzt-icon],
   :root[data-mzt-theme] #zotero-collections-tree .virtualized-table:focus-within .row.selected .cell-icon[data-mzt-icon] {
     background: var(--mzt-selectedText) !important;
   }

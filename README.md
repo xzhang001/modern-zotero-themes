@@ -47,6 +47,8 @@ The image shows some of the built-in themes; the settings list them all, and mor
 <img src="docs/images/en/settings.webp" alt="The Modern Themes settings page" width="460">
 
 - Pick a theme or a reading page from preview cards; changes apply instantly.
+- Click "Customize" on a theme card to edit its colors in a floating panel with live preview; hovering a color highlights where it appears. Changes are saved per theme and can be reset or exported to JSON.
+- Click "+ New theme" to create a theme from any starting palette, or "Import JSON…" to load a theme file (saved on this computer only).
 - If Zotero's own appearance (Settings → General → Appearance) doesn't match the theme's light/dark mode, a notice offers a one-click fix.
 
 ### What stays untouched

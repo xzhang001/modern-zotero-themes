@@ -17,6 +17,15 @@ window.MZTPreferences = {
       emptyFields: "空字段", emptyHide: "隐藏", emptyShow: "显示",
       folderIcons: "文件夹图标", iconsColor: "彩色", iconsMono: "单色",
       readingProgress: "阅读进度条", progressShow: "显示", progressHide: "隐藏",
+      customize: "自定义", customized: "已自定义", edit: "编辑", mine: "我的主题",
+      newTheme: "新建主题", importTheme: "导入 JSON…", imported: name => `✓ 已导入「${name}」`,
+      importFailed: message => `无法导入：${message}`,
+      importErrors: {
+        json: () => "不是有效的 JSON 文件", notTheme: () => "不是主题文件", name: () => "缺少主题名称",
+        mode: () => "缺少 mode（light 或 dark），或用 base 指定基础主题", unknownBase: d => `没有名为 ${d} 的内置主题`,
+        missingColors: d => `缺少颜色：${d}`, unknownColor: d => `不认识的颜色名：${d}`,
+        invalidColor: d => `颜色 ${d} 的格式应为 #rrggbb`, colors: () => "colors 应为一组颜色", page: d => `阅读页面颜色 ${d} 无效`
+      },
       saved: "✓ 已保存", inactive: "主题插件已停用",
       modes: { light: "浅色", dark: "深色" },
       modeNames: { light: "浅色", dark: "深色" },
@@ -24,6 +33,15 @@ window.MZTPreferences = {
       matchMode: m => `改为${m.wanted}`
     } : {
       saved: "✓ Saved", inactive: "The theme plugin is disabled",
+      customize: "Customize", customized: "Customized", edit: "Edit", mine: "My theme",
+      newTheme: "New theme", importTheme: "Import JSON…", imported: name => `✓ Imported “${name}”`,
+      importFailed: message => `Couldn't import: ${message}`,
+      importErrors: {
+        json: () => "not a valid JSON file", notTheme: () => "not a theme file", name: () => "the theme has no name",
+        mode: () => "mode (light or dark) is missing; or name a built-in theme as base", unknownBase: d => `no built-in theme named ${d}`,
+        missingColors: d => `missing colors: ${d}`, unknownColor: d => `unknown color name: ${d}`,
+        invalidColor: d => `color ${d} should be #rrggbb`, colors: () => "colors should be a set of colors", page: d => `invalid reading page color: ${d}`
+      },
       pageOriginalMeta: "The PDF's own colors", pageZoteroMeta: "Reader's Aa menu",
       modes: { light: "light", dark: "dark" },
       modeNames: { light: "Light", dark: "Dark" },
@@ -41,24 +59,27 @@ window.MZTPreferences = {
     };
     const status = root.querySelector("#mzt-status");
     let statusTimer;
+    const showStatus = (text, ms = 2000) => {
+      status.textContent = text;
+      status.classList.add("mzt-visible");
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => status.classList.remove("mzt-visible"), ms);
+    };
     // Confirm only after the user changes something, not when the pane opens.
     const save = (...changes) => {
       for (const [key, value] of changes) api.set(key, value);
-      status.textContent = copy.saved;
-      status.classList.add("mzt-visible");
-      clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => status.classList.remove("mzt-visible"), 2000);
+      showStatus(copy.saved);
     };
 
     // A radio group of buttons saving `key`: click selects; arrows move and select, Home/End jump.
     const radioGroup = (group, key) => {
       group.addEventListener("click", event => {
-        const button = event.target.closest("button");
+        const button = event.target.closest("[role=radio]");
         if (button && !button.disabled && button.getAttribute("aria-checked") !== "true") save([key, button.dataset.value]);
       });
       group.addEventListener("keydown", event => {
-        const buttons = Array.from(group.querySelectorAll("button"));
-        const index = buttons.indexOf(event.target.closest("button"));
+        const buttons = Array.from(group.querySelectorAll("[role=radio]"));
+        const index = buttons.indexOf(event.target.closest("[role=radio]"));
         if (index < 0) return;
         const rtl = getComputedStyle(group).direction === "rtl";
         const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[event.key];
@@ -105,26 +126,76 @@ window.MZTPreferences = {
     });
     selectTab(tabs[0]);
 
+    // Each card is a radio; its Customize button sits beside it (a button can't hold another one).
+    // The editor opens in the main window, so the settings window closes out of its way.
     const cards = root.querySelector("#mzt-theme-cards");
-    for (const theme of api.themes) {
-      const card = make("button", "mzt-theme-card");
-      card.type = "button";
-      card.dataset.value = theme.id;
-      card.setAttribute("role", "radio");
-      const preview = make("span", "mzt-miniature");
-      preview.setAttribute("aria-hidden", "true");
-      for (const [key, color] of Object.entries(theme.colors)) preview.style.setProperty("--mzt-" + key, color);
-      for (const [name, lines] of [["sidebar", 5], ["list", 6], ["detail", 4]]) {
-        const column = make("span", "mzt-mini-" + name);
-        for (let i = 0; i < lines; i++) column.append(make("i"));
-        preview.append(column);
+    let themeCards = [];
+    let cardsKey = "";
+    const openEditor = open => {
+      if (open()) window.close();
+    };
+    async function importTheme() {
+      try {
+        const { FilePicker } = ChromeUtils.importESModule("chrome://zotero/content/modules/filePicker.mjs");
+        const picker = new FilePicker();
+        picker.init(window, (copy.importTheme || "Import JSON…").replace("…", ""), picker.modeOpen);
+        picker.appendFilter("JSON", "*.json");
+        if (await picker.show() !== picker.returnOK) return;
+        const id = api.importTheme(await IOUtils.readUTF8(picker.file));
+        api.set("theme", id);
+        showStatus(copy.imported(api.theme(id).name), 3000);
       }
-      const label = make("span", "mzt-theme-label");
-      label.append(make("span", "mzt-theme-name", theme.name), make("span", "mzt-theme-meta", copy.modeNames[theme.mode]));
-      const check = make("span", "mzt-check");
-      check.setAttribute("aria-hidden", "true");
-      card.append(preview, label, check);
-      cards.append(card);
+      catch (error) {
+        const explain = copy.importErrors?.[error.code];
+        showStatus(copy.importFailed(explain ? explain(error.detail) : error.message), 6000);
+      }
+    }
+    function buildCards(themes) {
+      cards.replaceChildren();
+      themeCards = [];
+      for (const theme of themes) {
+        const custom = api.isCustomTheme(theme.id);
+        const item = make("div", "mzt-theme-item");
+        const card = make("button", "mzt-theme-card");
+        card.type = "button";
+        card.dataset.value = theme.id;
+        card.setAttribute("role", "radio");
+        const preview = make("span", "mzt-miniature");
+        preview.setAttribute("aria-hidden", "true");
+        for (const [name, lines] of [["sidebar", 5], ["list", 6], ["detail", 4]]) {
+          const column = make("span", "mzt-mini-" + name);
+          for (let i = 0; i < lines; i++) column.append(make("i"));
+          preview.append(column);
+        }
+        const label = make("span", "mzt-theme-label");
+        label.append(make("span", "mzt-theme-name", theme.name));
+        const check = make("span", "mzt-check");
+        check.setAttribute("aria-hidden", "true");
+        // Marks the user's own theme, or a built-in one with the user's colors, on the miniature (the label
+        // row holds the button).
+        const badge = make("span", "mzt-custom-badge", custom ? copy.mine || "My theme" : copy.customized || "Customized");
+        if (custom) badge.dataset.mine = "true";
+        card.append(preview, label, check, badge);
+        const action = custom ? copy.edit || "Edit" : copy.customize || "Customize";
+        const edit = make("button", "mzt-theme-edit", action);
+        edit.type = "button";
+        edit.setAttribute("aria-label", `${action}: ${theme.name}`);
+        edit.addEventListener("click", () => openEditor(() => api.editTheme(theme.id)));
+        item.append(card, edit);
+        cards.append(item);
+        themeCards.push({ theme, item, card, badge });
+      }
+      // Last: make a theme (starting from the one in use) or import one from a file.
+      const addItem = make("div", "mzt-theme-item mzt-add-item");
+      const add = make("button", "mzt-theme-add");
+      add.type = "button";
+      add.append(make("span", "mzt-add-plus", "+"), make("span", "mzt-theme-name", copy.newTheme || "New theme"));
+      add.addEventListener("click", () => openEditor(() => api.newTheme()));
+      const importButton = make("button", "mzt-theme-edit mzt-theme-import", copy.importTheme || "Import JSON…");
+      importButton.type = "button";
+      importButton.addEventListener("click", importTheme);
+      addItem.append(add, importButton);
+      cards.append(addItem);
     }
     radioGroup(cards, "theme");
 
@@ -172,7 +243,17 @@ window.MZTPreferences = {
         status.classList.add("mzt-visible");
       }
       const settings = api.settings();
-      const activeTheme = api.themes.find(t => t.id === settings.theme) || api.themes[0];
+      const allThemes = api.allThemes();
+      // Rebuilt when themes are added, renamed or deleted.
+      const key = allThemes.map(t => t.id + ":" + t.name + ":" + t.mode).join("|");
+      if (key !== cardsKey) {
+        cardsKey = key;
+        const focused = cards.contains(document.activeElement);
+        buildCards(allThemes);
+        if (focused) cards.querySelector('[aria-checked="true"]')?.focus();
+      }
+      for (const control of cards.querySelectorAll("button")) control.disabled = !available;
+      const activeTheme = api.theme(settings.theme);
       wantedAppearance = activeTheme.mode !== (media.matches ? "dark" : "light") ? activeTheme.mode : null;
       if (wantedAppearance) {
         noticeText.textContent = copy.mismatch({ current: copy.modes[media.matches ? "dark" : "light"] });
@@ -205,9 +286,15 @@ window.MZTPreferences = {
         tile.tabIndex = tile === pageChoice ? 0 : -1;
       }
 
-      for (const card of cards.children) {
-        card.setAttribute("aria-checked", String(card.dataset.value === activeTheme.id));
-        card.tabIndex = card.dataset.value === activeTheme.id ? 0 : -1;
+      // Cards show each theme as it is used, with the user's colors.
+      for (const { theme, item, card, badge } of themeCards) {
+        const shown = api.theme(theme.id);
+        // On the card, so the miniature and the badge both draw from the theme's colors.
+        for (const [key, color] of Object.entries(shown.colors)) card.style.setProperty("--mzt-" + key, color);
+        badge.hidden = !shown.customized && !badge.dataset.mine;
+        card.setAttribute("aria-checked", String(theme.id === activeTheme.id));
+        card.tabIndex = theme.id === activeTheme.id ? 0 : -1;
+        item.toggleAttribute("data-active", theme.id === activeTheme.id);
       }
     }
     const unsubscribe = api.subscribe(render);

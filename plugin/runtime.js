@@ -1,6 +1,6 @@
 (function (scope) {
   "use strict";
-  scope.MZTCreateRuntime = function ({ Zotero, Services, Ci, Cu, rootURI, id, version, themes, collectionIcons, readingProgress, paneImage }) {
+  scope.MZTCreateRuntime = function ({ Zotero, Services, Ci, Cu, rootURI, id, version, themes, collectionIcons, readingProgress, themeEditor, paneImage }) {
     // Gecko caches stylesheets by URL, and an upgraded XPI keeps the same jar: URL, so without a
     // per-startup query the old CSS stays in effect until Zotero restarts.
     const assetQuery = `?v=${encodeURIComponent(version || "dev")}.${Date.now()}`;
@@ -14,10 +14,15 @@
     const pageModes = ["follow", "original", "zotero"];
     const readingProgressModes = ["show", "hide"];
     const stylesheets = { "mzt-components": "styles/modern.css", "mzt-layout": "styles/layout.css",
-      "mzt-collection-icons-sheet": "styles/collection-icons.css" };
+      "mzt-collection-icons-sheet": "styles/collection-icons.css", "mzt-theme-editor-sheet": "styles/theme-editor.css" };
     // Custom collection icons: JSON map of Zotero libraryKey ("<libraryID>/<key>") to a validated entry.
     // Local to this profile by design; Zotero has no synced field for it.
     const iconsPref = prefix + "collectionIcons";
+    // The user's colors for built-in themes: JSON map of theme ID to { colorKey: "#rrggbb" }.
+    const overridesPref = prefix + "themeOverrides";
+    // Themes the user made or imported: JSON array of { id, name, mode, colors, page }.
+    const customThemesPref = prefix + "customThemes";
+    const customIDPattern = /^custom-[a-z0-9]+$/;
     const libraryKeyPattern = /^\d+\/[23456789ABCDEFGHIJKLMNPQRSTUVWXYZ]{8}$/;
     const menuItemID = "mzt-set-collection-icon";
     const rootAttributes = ["data-mzt-theme", "data-mzt-layout", "data-mzt-empty-fields", "data-mzt-folder-icons",
@@ -51,6 +56,9 @@
     const subscribers = new Set();
     let paneID;
     let active = false;
+    // The open theme editor, and the theme it is previewing in place of the one in use (not saved yet).
+    let editor = null;
+    let draft = null;
     function settings() {
       return Object.fromEntries(Object.entries(defaults).map(([key, fallback]) =>
         [key, Services.prefs.getStringPref(prefix + key, fallback)]));
@@ -65,11 +73,83 @@
       Services.prefs.setStringPref(prefix + "mode", "fixed");
       for (const key of ["lightTheme", "darkTheme"]) Services.prefs.clearUserPref(prefix + key);
     }
+    function storedOverrides() {
+      let parsed;
+      try { parsed = JSON.parse(Services.prefs.getStringPref(overridesPref, "{}")); }
+      catch (error) { return {}; }
+      const out = {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
+      for (const [themeID, overrides] of Object.entries(parsed)) {
+        if (!themes.themes.some(t => t.id === themeID)) continue;
+        try { out[themeID] = themes.parseOverrides(overrides); }
+        catch (error) { /* Skip a theme whose stored colors this version can't read. */ }
+      }
+      return out;
+    }
+    function storedCustomThemes() {
+      let parsed;
+      try { parsed = JSON.parse(Services.prefs.getStringPref(customThemesPref, "[]")); }
+      catch (error) { return []; }
+      if (!Array.isArray(parsed)) return [];
+      const out = [];
+      for (const entry of parsed) {
+        if (!customIDPattern.test(entry?.id || "") || out.some(t => t.id === entry.id)) continue;
+        try { out.push(themes.userTheme(entry, entry.id)); }
+        catch (error) { /* Skip a theme this version can't read. */ }
+      }
+      return out;
+    }
+    function writeCustomThemes(list) {
+      Services.prefs.setStringPref(customThemesPref, JSON.stringify(list.map(({ id, name, mode, colors, page }) =>
+        ({ id, name, mode, colors, page }))));
+    }
+    const isBuiltIn = themeID => themes.themes.some(t => t.id === themeID);
+    function allThemes() { return [...themes.themes, ...storedCustomThemes()]; }
+    // A theme as saved: a user theme, or a built-in one with the user's colors. Unknown IDs fall back like themes.get().
+    function customized(themeID) {
+      const custom = isBuiltIn(themeID) ? null : storedCustomThemes().find(t => t.id === themeID);
+      if (custom) return custom;
+      const base = themes.get(themeID);
+      try { return themes.customize(base, storedOverrides()[base.id]); }
+      catch (error) { Zotero.logError(error); return base; }
+    }
+    // The theme in use as shown right now: the editor's preview while there is one.
+    function shown(themeID) {
+      return draft && editor?.themeID === themeID ? draft : customized(themeID);
+    }
+    function notify() {
+      for (const callback of subscribers) {
+        try { callback(); } catch (error) { Zotero.logError(error); }
+      }
+    }
+    // Only the color tokens: called for every step of a color being dragged in the editor.
+    function previewTokens() {
+      const theme = shown(settings().theme);
+      const css = themes.css(theme);
+      const iconCSS = collectionIcons.css(theme.mode);
+      for (const [win, state] of windows) {
+        if (win.closed) continue;
+        state.tokens.textContent = css;
+        state.iconStyles.textContent = iconCSS;
+        for (const frame of state.frames.values()) {
+          try { frame.tokens.textContent = css; } catch (error) { /* Frame already gone. */ }
+        }
+      }
+      notify();
+    }
+    function closeEditor() {
+      const open = editor;
+      editor = null;
+      draft = null;
+      open?.close();
+    }
     function update() {
+      // Switching to another theme ends an edit of the previous one.
+      if (editor && settings().theme !== editor.themeID) closeEditor();
       for (const [win, state] of windows) {
         if (win.closed) { detach(win); continue; }
         const config = settings();
-        const theme = themes.get(config.theme);
+        const theme = shown(config.theme);
         const layout = layouts.includes(config.layout) ? config.layout : defaults.layout;
         state.tokens.textContent = themes.css(theme);
         state.iconStyles.textContent = collectionIcons.css(theme.mode);
@@ -85,9 +165,7 @@
         state.readingProgress = config.readingProgress !== "hide";
         for (const frameDoc of Array.from(state.frames.keys())) paintFrame(win, frameDoc);
       }
-      for (const callback of subscribers) {
-        try { callback(); } catch (error) { Zotero.logError(error); }
-      }
+      notify();
     }
     function collectionRows(win) {
       const tree = win.document.getElementById?.("zotero-collections-tree");
@@ -356,6 +434,7 @@
     function detach(win) {
       const state = windows.get(win);
       if (!state) return;
+      if (editor?.win === win) closeEditor();
       state.media.removeEventListener("change", update);
       win.removeEventListener("unload", state.unload);
       win.removeEventListener("DOMContentLoaded", state.frameLoaded, true);
@@ -373,6 +452,7 @@
       state.tokens.remove();
       state.iconStyles.remove();
       const root = win.document.documentElement;
+      root.removeAttribute("data-mzt-preview-focus");
       for (const [name, value] of Object.entries(state.previous)) {
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
@@ -380,8 +460,59 @@
       windows.delete(win);
     }
     const observer = { observe: update };
+    // `kind`: "builtin" edits a built-in theme's colors, "custom" a user theme, "new" makes a user theme
+    // starting from `fromID`. The editor previews over the theme in use and closes if that changes.
+    function openEditor(kind, themeID, fromID) {
+      if (!active || !themeEditor) return null;
+      const win = Zotero.getMainWindow?.();
+      if (!win || !windows.has(win)) return null;
+      if (kind !== "new" && settings().theme !== themeID) api.set("theme", themeID);
+      closeEditor();
+      const inUse = settings().theme;
+      const current = customized(kind === "new" ? fromID : themeID);
+      const reference = kind === "builtin" ? themes.get(themeID) : current;
+      const done = () => {
+        if (editor !== opened) return false;
+        editor = null;
+        draft = null;
+        return true;
+      };
+      const handle = themeEditor.open({
+        win, themes, locale: Zotero.locale, kind, reference, start: current,
+        choices: kind === "new" ? allThemes().map(t => customized(t.id)) : null,
+        onPreview({ mode, colors, page }) {
+          if (editor !== opened) return;
+          draft = themes.validate({ ...customized(inUse), mode, colors, page });
+          previewTokens();
+        },
+        onSave(theme) {
+          if (!done()) return;
+          if (kind === "builtin") {
+            api.setThemeOverrides(themeID, Object.fromEntries(Object.entries(theme.colors)
+              .filter(([key, color]) => color !== reference.colors[key])));
+          }
+          else if (kind === "custom") api.updateTheme(themeID, theme);
+          else api.set("theme", api.createTheme(theme));
+          previewTokens();
+        },
+        onDelete() {
+          if (!done()) return;
+          api.deleteTheme(themeID);
+        },
+        onCancel() {
+          if (done()) previewTokens();
+        }
+      });
+      const opened = { win, themeID: inUse, close: handle.close };
+      editor = opened;
+      win.focus();
+      return handle;
+    }
     const api = {
+      // Built-in themes; allThemes() adds the user's.
       themes: themes.themes,
+      allThemes,
+      isCustomTheme: themeID => !isBuiltIn(themeID) && storedCustomThemes().some(t => t.id === themeID),
       settings,
       set(key, value) {
         if (!active) return;
@@ -401,7 +532,7 @@
         else if (key === "pageTheme") {
           if (!pageModes.includes(value) && !themes.themes.some(t => t.id === value)) throw new Error("Invalid page theme");
         }
-        else if (!themes.themes.some(t => t.id === value)) throw new Error("Invalid theme");
+        else if (!allThemes().some(t => t.id === value)) throw new Error("Invalid theme");
         Services.prefs.setStringPref(prefix + key, value);
       },
       collectionIcon(libraryKey) {
@@ -416,6 +547,63 @@
         if (normalized) icons.set(libraryKey, normalized);
         else icons.delete(libraryKey);
         Services.prefs.setStringPref(iconsPref, JSON.stringify(Object.fromEntries(icons)));
+      },
+      // The theme as shown: built-in colors with the user's saved ones (or the editor's preview).
+      theme(themeID) { return customized(themeID); },
+      themeOverrides(themeID) { return { ...(storedOverrides()[themeID] || {}) }; },
+      // overrides: { colorKey: "#rrggbb" }; empty or null goes back to the theme's own colors.
+      setThemeOverrides(themeID, overrides) {
+        if (!active) return;
+        if (!themes.themes.some(t => t.id === themeID)) throw new Error("Invalid theme");
+        const all = storedOverrides();
+        const base = themes.get(themeID);
+        const changed = Object.entries(themes.parseOverrides(overrides || {})).filter(([key, color]) => color !== base.colors[key]);
+        if (changed.length) all[themeID] = Object.fromEntries(changed);
+        else delete all[themeID];
+        Services.prefs.setStringPref(overridesPref, JSON.stringify(all));
+      },
+      // A new user theme from { name, mode, colors, page } or { name, base, colors }; returns its ID.
+      createTheme(input) {
+        if (!active) return null;
+        const id = "custom-" + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+        const theme = themes.userTheme(input, id);
+        writeCustomThemes([...storedCustomThemes(), theme]);
+        return id;
+      },
+      updateTheme(themeID, input) {
+        if (!active) return;
+        const list = storedCustomThemes();
+        const index = list.findIndex(t => t.id === themeID);
+        if (index < 0) throw new Error("Not a user theme");
+        list[index] = themes.userTheme(input, themeID);
+        writeCustomThemes(list);
+      },
+      // Deleting the theme in use switches to the built-in default of the same mode.
+      deleteTheme(themeID) {
+        if (!active) return;
+        const list = storedCustomThemes();
+        const theme = list.find(t => t.id === themeID);
+        if (!theme) throw new Error("Not a user theme");
+        if (settings().theme === themeID) api.set("theme", themes.get(null, theme.mode).id);
+        writeCustomThemes(list.filter(t => t.id !== themeID));
+      },
+      // The text of a theme file (as exportTheme writes); returns the new theme's ID.
+      importTheme(text) {
+        let data;
+        try { data = JSON.parse(text); }
+        catch (error) { throw Object.assign(new Error("json"), { code: "json", detail: "" }); }
+        return api.createTheme(data);
+      },
+      exportTheme(themeID) { return themes.exportTheme(customized(themeID)); },
+      // Opens the floating editor in the main window for a theme, switching to it first.
+      editTheme(themeID) {
+        if (!allThemes().some(t => t.id === themeID)) throw new Error("Invalid theme");
+        return openEditor(isBuiltIn(themeID) ? "builtin" : "custom", themeID);
+      },
+      // Opens the editor to make a new theme, starting from a theme's colors (the one in use by default).
+      newTheme(fromID = settings().theme) {
+        if (!allThemes().some(t => t.id === fromID)) throw new Error("Invalid theme");
+        return openEditor("new", null, fromID);
       },
       // Only called from an explicit button in the settings pane; never changed on the user's behalf.
       setZoteroAppearance(value) {
@@ -454,6 +642,7 @@
       stop() {
         if (!active) return;
         active = false;
+        closeEditor();
         Services.prefs.removeObserver(prefix, observer);
         Services.prefs.removeObserver(appearancePref, observer);
         for (const win of Array.from(windows.keys())) detach(win);

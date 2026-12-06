@@ -80,9 +80,9 @@
 #mzt-preferences .mzt-panels > [role="tabpanel"][hidden] { display: block; visibility: hidden; }
 
 /* Theme cards */
-#mzt-theme-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; }
+#mzt-theme-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; }
 #mzt-preferences .mzt-theme-card {
-  position: relative; display: flex; flex-direction: column; gap: 10px;
+  position: relative; display: flex; flex-direction: column; gap: 8px;
   padding: 6px 6px 10px; border: 1px solid var(--mzt-p-line); border-radius: 12px;
   background-color: var(--mzt-p-surface); box-shadow: var(--mzt-p-shadow); text-align: start;
   transition: border-color var(--mzt-p-ease), box-shadow var(--mzt-p-ease), translate var(--mzt-p-ease);
@@ -98,10 +98,11 @@
   box-shadow: 0 0 0 1px var(--color-accent), 0 6px 18px -10px var(--color-accent);
 }
 #mzt-preferences .mzt-theme-card:disabled { cursor: default; opacity: 0.6; }
-#mzt-preferences .mzt-theme-label { display: flex; flex-direction: column; gap: 1px; padding: 0 6px; }
+#mzt-preferences .mzt-theme-label { display: flex; flex-direction: column; gap: 1px; padding: 0 6px; min-width: 0; }
 #mzt-preferences .mzt-theme-name { font-size: 13px; font-weight: 600; color: var(--fill-primary); }
 #mzt-preferences .mzt-theme-meta { font-size: 11.5px; color: var(--fill-secondary); }
-#mzt-preferences .mzt-theme-card[aria-checked="true"] .mzt-theme-meta { color: var(--color-accent); }
+#mzt-preferences .mzt-theme-card .mzt-theme-label { padding: 2px 6px 28px; }
+#mzt-preferences .mzt-theme-card .mzt-theme-name { line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mzt-preferences .mzt-check {
   position: absolute; top: 12px; inset-inline-end: 12px; width: 18px; height: 18px;
   border-radius: 50%; background: var(--color-accent);
@@ -113,6 +114,41 @@
   border: solid var(--color-accent-text, #fff); border-width: 0 2px 2px 0; rotate: 45deg;
 }
 #mzt-preferences .mzt-theme-card[aria-checked="true"] .mzt-check { opacity: 1; scale: 1; }
+/* Customize: on the card's label row, shown for the theme in use and on hover or focus for the others.
+   (No :has() on Zotero 7, so the item carries data-active.) */
+#mzt-preferences .mzt-theme-item { position: relative; display: grid; }
+#mzt-preferences .mzt-theme-item > .mzt-theme-card { grid-area: 1 / 1; }
+#mzt-preferences .mzt-theme-edit {
+  appearance: none; position: absolute; inset-inline-start: 12px; bottom: 10px;
+  height: auto; min-height: 0; max-height: none; margin: 0; padding: 2px 8px;
+  border: 1px solid var(--mzt-p-line); border-radius: 6px; background: var(--mzt-p-surface); background-image: none;
+  color: var(--fill-secondary); font: inherit; font-size: 11.5px; line-height: 16px; cursor: pointer;
+  opacity: 0; transition: opacity var(--mzt-p-ease), color var(--mzt-p-ease), border-color var(--mzt-p-ease);
+}
+#mzt-preferences .mzt-theme-item:is([data-active], :hover, :focus-within) .mzt-theme-edit { opacity: 1; }
+#mzt-preferences .mzt-theme-edit:not(:disabled):hover { color: var(--fill-primary); border-color: var(--color-border); }
+#mzt-preferences .mzt-theme-edit:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+#mzt-preferences .mzt-theme-edit:disabled { cursor: default; }
+#mzt-preferences .mzt-custom-badge {
+  position: absolute; top: 12px; inset-inline-start: 12px; padding: 1px 6px; border-radius: 5px;
+  background: var(--color-accent); color: var(--color-accent-text, #fff);
+  font-size: 10.5px; font-weight: 600; line-height: 15px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+#mzt-preferences .mzt-custom-badge[hidden] { display: none; }
+#mzt-preferences .mzt-custom-badge[data-mine] { background: var(--mzt-elevated); color: var(--mzt-text); box-shadow: 0 0 0 1px var(--mzt-border), 0 1px 3px rgb(0 0 0 / 0.2); }
+/* New theme: a dashed card after the themes, with Import below its label like a card's Customize. */
+#mzt-preferences .mzt-theme-add {
+  appearance: none; grid-area: 1 / 1; height: auto; min-height: 0; max-height: none; margin: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 6px 40px; border: 1px dashed var(--color-border); border-radius: 12px;
+  background: transparent; background-image: none; color: var(--fill-secondary); font: inherit; cursor: pointer;
+  transition: border-color var(--mzt-p-ease), color var(--mzt-p-ease), background-color var(--mzt-p-ease);
+}
+#mzt-preferences .mzt-theme-add:not(:disabled):hover { border-color: var(--color-accent); color: var(--fill-primary); background-color: var(--mzt-p-surface); }
+#mzt-preferences .mzt-theme-add:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+#mzt-preferences .mzt-theme-add:disabled { cursor: default; opacity: 0.6; }
+#mzt-preferences .mzt-add-plus { font-size: 26px; font-weight: 300; line-height: 1; }
+#mzt-preferences .mzt-add-item .mzt-theme-import { opacity: 1; inset-inline: 8px; text-align: center; }
 
 /* Miniature of the modern layout in the theme's own colors: canvas, sidebar, list card, item card. */
 #mzt-preferences .mzt-miniature {

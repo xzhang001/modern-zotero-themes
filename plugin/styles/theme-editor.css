@@ -1,0 +1,131 @@
+/* Floating theme editor (theme-editor.js). It is drawn in the theme's original colors (--mzt-e-*), set on
+   the panel itself, so it stays readable while the window behind it previews the edited ones. Zotero's
+   platform rules for inputs and buttons are reset on every control here. */
+#mzt-theme-editor {
+  position: fixed; top: 84px; right: 20px; z-index: 2147483000;
+  display: flex; flex-direction: column; width: 360px;
+  /* About two thirds of the window, so the item pane still shows below it and it reads as a movable panel. */
+  max-height: min(66vh, calc(100vh - 110px)); min-height: min(320px, calc(100vh - 110px));
+  border: 1px solid var(--mzt-e-border); border-radius: 14px;
+  background: var(--mzt-e-elevated); color: var(--mzt-e-text);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px -12px rgb(0 0 0 / 0.35);
+  font: message-box; font-size: 13px; line-height: 1.4;
+}
+#mzt-theme-editor :is(button, input, select) {
+  appearance: none; box-sizing: border-box; height: auto; min-height: 0; max-height: none; margin: 0;
+  background-image: none; font: inherit; color: inherit;
+}
+#mzt-theme-editor :is(button, input, select):focus-visible { outline: 2px solid var(--mzt-e-accent); outline-offset: 1px; }
+
+#mzt-theme-editor .mzt-e-head {
+  display: flex; align-items: center; gap: 12px; padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--mzt-e-border); cursor: grab; user-select: none;
+}
+#mzt-theme-editor .mzt-e-head:active { cursor: grabbing; }
+#mzt-theme-editor .mzt-e-titles { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+#mzt-theme-editor .mzt-e-title { font-size: 14px; font-weight: 600; white-space: nowrap; }
+#mzt-theme-editor .mzt-e-subtitle {
+  color: var(--mzt-e-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#mzt-theme-editor .mzt-e-close {
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent;
+  color: var(--mzt-e-muted); font-size: 18px; line-height: 1; cursor: pointer;
+}
+#mzt-theme-editor .mzt-e-close:hover { background: var(--mzt-e-hover); color: var(--mzt-e-text); }
+
+/* Name and starting theme of a user theme. */
+/* One grid for both rows, so the inputs line up after labels of any length in any language. */
+#mzt-theme-editor .mzt-e-fields {
+  display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 8px 12px;
+  padding: 12px 14px 12px 16px; border-bottom: 1px solid var(--mzt-e-border);
+}
+#mzt-theme-editor .mzt-e-field { display: contents; }
+#mzt-theme-editor .mzt-e-field-label { color: var(--mzt-e-muted); white-space: nowrap; }
+#mzt-theme-editor :is(.mzt-e-text, .mzt-e-select) {
+  flex: 1; min-width: 0; padding: 5px 9px; border: 1px solid var(--mzt-e-border); border-radius: 7px;
+  background-color: var(--mzt-e-background); color: var(--mzt-e-text);
+}
+#mzt-theme-editor .mzt-e-text::placeholder { color: var(--mzt-e-subtle); }
+#mzt-theme-editor :is(.mzt-e-text, .mzt-e-select):focus { border-color: var(--mzt-e-accent); outline: none; box-shadow: 0 0 0 1px var(--mzt-e-accent); }
+#mzt-theme-editor .mzt-e-select {
+  padding-inline-end: 28px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--mzt-e-muted) 50%),
+    linear-gradient(135deg, var(--mzt-e-muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-size: 5px 5px; background-repeat: no-repeat;
+}
+
+#mzt-theme-editor .mzt-e-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; }
+#mzt-theme-editor .mzt-e-group { padding-top: 10px; }
+#mzt-theme-editor .mzt-e-group + .mzt-e-group { margin-top: 4px; border-top: 1px solid var(--mzt-e-border); }
+#mzt-theme-editor .mzt-e-group-title {
+  margin: 0 8px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--mzt-e-muted);
+}
+
+#mzt-theme-editor .mzt-e-row {
+  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px 3px 8px; border-radius: 8px;
+}
+#mzt-theme-editor .mzt-e-row:hover { background: var(--mzt-e-hover); }
+#mzt-theme-editor .mzt-e-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mzt-theme-editor .mzt-e-row[data-changed] .mzt-e-name { font-weight: 600; }
+#mzt-theme-editor .mzt-e-row[data-changed] .mzt-e-name::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-start: 6px; vertical-align: 2px;
+  border-radius: 50%; background: var(--mzt-e-accent);
+}
+
+/* The native color input sits invisibly over a round swatch that shows the color. */
+#mzt-theme-editor .mzt-e-swatch {
+  position: relative; flex: none; width: 24px; height: 24px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.45); overflow: hidden;
+}
+#mzt-theme-editor .mzt-e-picker {
+  position: absolute; inset: -6px; width: 38px; height: 38px; padding: 0; border: 0; cursor: pointer;
+  background: transparent;
+}
+#mzt-theme-editor .mzt-e-picker::-moz-color-swatch { border: 0; border-radius: 50%; }
+#mzt-theme-editor .mzt-e-hex {
+  flex: none; width: 92px; padding: 3px 8px; border: 1px solid var(--mzt-e-border); border-radius: 7px;
+  background: var(--mzt-e-background); color: var(--mzt-e-text);
+  font: 12px/18px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+#mzt-theme-editor .mzt-e-hex:focus { border-color: var(--mzt-e-accent); outline: none; box-shadow: 0 0 0 1px var(--mzt-e-accent); }
+#mzt-theme-editor .mzt-e-hex[aria-invalid="true"] { border-color: var(--mzt-e-error); box-shadow: 0 0 0 1px var(--mzt-e-error); }
+#mzt-theme-editor .mzt-e-reset {
+  flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--mzt-e-muted); font-size: 14px; line-height: 1; cursor: pointer;
+}
+#mzt-theme-editor .mzt-e-reset:hover:not(:disabled) { background: var(--mzt-e-border); color: var(--mzt-e-text); }
+#mzt-theme-editor .mzt-e-reset:disabled { visibility: hidden; }
+
+#mzt-theme-editor .mzt-e-foot {
+  display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-top: 1px solid var(--mzt-e-border);
+}
+#mzt-theme-editor .mzt-e-spacer { flex: 1; }
+#mzt-theme-editor :is(.mzt-e-button, .mzt-e-text-button) {
+  flex: none; white-space: nowrap;
+  padding: 5px 14px; border-radius: 7px; font-weight: 500; line-height: 18px; cursor: pointer;
+}
+#mzt-theme-editor .mzt-e-button { margin-inline-start: 4px; border: 1px solid var(--mzt-e-border); background: var(--mzt-e-background); }
+#mzt-theme-editor .mzt-e-button:hover { background: var(--mzt-e-hover); }
+#mzt-theme-editor .mzt-e-primary {
+  border-color: var(--mzt-e-accent); background: var(--mzt-e-accent); color: var(--mzt-e-onAccent); font-weight: 600;
+}
+#mzt-theme-editor .mzt-e-primary:hover { background: var(--mzt-e-accent); filter: brightness(1.08); }
+#mzt-theme-editor .mzt-e-text-button { padding-inline: 6px; border: 0; background: transparent; color: var(--mzt-e-muted); }
+#mzt-theme-editor .mzt-e-text-button:hover:not(:disabled) { background: var(--mzt-e-hover); color: var(--mzt-e-text); }
+#mzt-theme-editor .mzt-e-text-button:disabled { opacity: 0.45; cursor: default; }
+#mzt-theme-editor .mzt-e-danger:hover { color: var(--mzt-e-error); }
+
+/* Outlines over the main window when hovering or focusing a color row, sitting under the panel. */
+#mzt-inspect-layer { position: fixed; inset: 0; z-index: 2147482999; pointer-events: none; }
+#mzt-inspect-layer .mzt-inspect-box {
+  position: fixed; box-sizing: border-box; border: 2px solid var(--mzt-e-accent); border-radius: 5px;
+  background: color-mix(in srgb, var(--mzt-e-accent) 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mzt-e-background) 70%, transparent);
+}
+#mzt-inspect-layer .mzt-inspect-label {
+  position: absolute; bottom: 100%; left: -2px; margin-bottom: 3px; padding: 2px 7px; border-radius: 5px;
+  background: var(--mzt-e-accent); color: var(--mzt-e-onAccent);
+  font: message-box; font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap;
+}
+#mzt-inspect-layer .mzt-inspect-label[data-inside] { top: 2px; bottom: auto; left: 2px; margin: 0; }

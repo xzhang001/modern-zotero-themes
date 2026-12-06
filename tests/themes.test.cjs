@@ -61,3 +61,47 @@ test('every theme has a readable reading page and exposes it as a Zotero reader 
   }
   assert.throws(() => themes.validate({ ...themes.themes[0], page: { background: '#fff', foreground: '#000000' } }));
 });
+
+test('theme colors can be customized, and a new accent brings readable selection and text on it', () => {
+  const base = themes.get('modern-light');
+  assert.equal(themes.customize(base, {}), base);
+  assert.equal(themes.customize(base, { accent: base.colors.accent }), base, 'unchanged colors are no customization');
+  const custom = themes.customize(base, { accent: '#0055AA' });
+  assert.equal(custom.colors.accent, '#0055aa');
+  assert.deepEqual(custom.customized, ['accent']);
+  assert.equal(base.colors.accent, '#6554c0', 'built-in theme untouched');
+  for (const theme of themes.themes) {
+    // The theme's own accent gives back its own colors.
+    assert.deepEqual(themes.accentDerived(theme, theme.colors.accent),
+      { onAccent: theme.colors.onAccent, selected: theme.colors.selected }, theme.name);
+    for (const accent of ['#ff9f9f', '#ffff00', '#0055aa', '#202020', '#ffffff']) {
+      const c = { ...theme.colors, accent, ...themes.accentDerived(theme, accent) };
+      assert.ok(contrast(c.selectedText, c.selected) >= 4.5, `${theme.name} ${accent} selection`);
+      assert.ok(contrast(c.onAccent, c.accent) >= 3, `${theme.name} ${accent} text on accent`);
+    }
+  }
+  assert.throws(() => themes.parseOverrides({ nope: '#000000' }));
+  assert.throws(() => themes.parseOverrides({ accent: 'red' }));
+  assert.throws(() => themes.parseOverrides({ accent: '#00000080' }));
+  assert.deepEqual(themes.parseOverrides({ shadow: '#00000080' }), { shadow: '#00000080' });
+  assert.throws(() => themes.parseOverrides([]));
+});
+test('user themes: read from a file with every color or a base theme, exported back the same way', () => {
+  const dark = themes.get('modern-dark');
+  const full = themes.userTheme({ name: '  我的主题 ', mode: 'dark', colors: dark.colors }, 'custom-a');
+  assert.equal(full.name, '我的主题');
+  assert.deepEqual(full.page, { background: '#1c1c20', foreground: '#ededf1' }, 'page from its own colors');
+  const based = themes.userTheme({ name: 'Warm', base: 'paper', colors: { accent: '#AA3300' } }, 'custom-b');
+  assert.equal(based.mode, 'light');
+  assert.equal(based.colors.accent, '#aa3300');
+  assert.equal(based.colors.background, themes.get('paper').colors.background);
+  assert.deepEqual(based.page, themes.get('paper').page);
+  const roundTrip = themes.userTheme(JSON.parse(themes.exportTheme(based)), 'custom-c');
+  assert.deepEqual({ ...roundTrip, id: 'custom-b' }, based);
+  assert.equal(JSON.parse(themes.exportTheme(based)).type, 'modern-zotero-theme');
+  for (const bad of [null, [], { name: 'x', mode: 'dark' }, { name: '', base: 'paper' }, { name: 'x', base: 'gone' },
+    { name: 'x', base: 'paper', mode: 'sepia' }, { name: 'x', base: 'paper', colors: { accent: 'red' } },
+    { name: 'x', base: 'paper', type: 'something-else' }, { name: 'x', base: 'paper', page: { background: '#fff' } }]) {
+    assert.throws(() => themes.userTheme(bad, 'custom-x'), JSON.stringify(bad));
+  }
+});

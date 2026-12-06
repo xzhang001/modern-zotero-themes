@@ -85,6 +85,8 @@
     color: var(--mzt-text);
     box-shadow: none;
   }
+  :root[data-mzt-theme][data-mzt-preview-focus="items"] #zotero-items-tree .row.selected:not(.drop):not(.flashing),
+  :root[data-mzt-theme][data-mzt-preview-focus="collections"] #zotero-collections-tree .row.selected:not(.drop):not(.flashing),
   :root[data-mzt-theme] :is(#zotero-collections-tree, #zotero-items-tree):focus-within
     .row.selected:not(.drop):not(.flashing) {
     --color-accent-text: var(--mzt-selectedText);
@@ -92,6 +94,8 @@
     color: var(--mzt-selectedText);
     box-shadow: inset 2px 0 var(--mzt-accent);
   }
+  :root[data-mzt-theme][data-mzt-preview-focus="items"] #zotero-items-tree:dir(rtl) .row.selected:not(.drop):not(.flashing),
+  :root[data-mzt-theme][data-mzt-preview-focus="collections"] #zotero-collections-tree:dir(rtl) .row.selected:not(.drop):not(.flashing),
   :root[data-mzt-theme] :is(#zotero-collections-tree, #zotero-items-tree):dir(rtl):focus-within
     .row.selected:not(.drop):not(.flashing) {
     box-shadow: inset -2px 0 var(--mzt-accent);
