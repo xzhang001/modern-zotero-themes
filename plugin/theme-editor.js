@@ -386,16 +386,18 @@
       const dy = event.clientY - rect.top;
       head.setPointerCapture(event.pointerId);
       const move = e => {
-        panel.style.left = Math.min(Math.max(0, e.clientX - dx), win.innerWidth - rect.width) + "px";
-        panel.style.top = Math.min(Math.max(0, e.clientY - dy), win.innerHeight - 48) + "px";
-        panel.style.right = "auto";
+        panel.style.transform = "none";
+        panel.style.left = Math.min(Math.max(0, e.clientX - dx), Math.max(0, win.innerWidth - rect.width)) + "px";
+        panel.style.top = Math.min(Math.max(0, e.clientY - dy), Math.max(0, win.innerHeight - 48)) + "px";
       };
       const up = () => {
         head.removeEventListener("pointermove", move);
         head.removeEventListener("pointerup", up);
+        head.removeEventListener("pointercancel", up);
       };
       head.addEventListener("pointermove", move);
       head.addEventListener("pointerup", up);
+      head.addEventListener("pointercancel", up);
     });
 
     render();

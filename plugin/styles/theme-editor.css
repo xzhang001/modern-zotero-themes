@@ -2,10 +2,10 @@
    the panel itself, so it stays readable while the window behind it previews the edited ones. Zotero's
    platform rules for inputs and buttons are reset on every control here. */
 #mzt-theme-editor {
-  position: fixed; top: 84px; right: 20px; z-index: 2147483000;
-  display: flex; flex-direction: column; width: 360px;
-  /* About two thirds of the window, so the item pane still shows below it and it reads as a movable panel. */
-  max-height: min(66vh, calc(100vh - 110px)); min-height: min(320px, calc(100vh - 110px));
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2147483000;
+  display: flex; flex-direction: column; width: min(360px, calc(100vw - 32px));
+  /* Centered over the window at about two thirds of its height, so the UI stays visible around it. */
+  max-height: min(66vh, calc(100vh - 48px)); min-height: min(320px, calc(100vh - 48px));
   border: 1px solid var(--mzt-e-border); border-radius: 14px;
   background: var(--mzt-e-elevated); color: var(--mzt-e-text);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px -12px rgb(0 0 0 / 0.35);
