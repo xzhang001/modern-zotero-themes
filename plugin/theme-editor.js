@@ -12,23 +12,25 @@
   // highlights the areas painted in it, or, for a color that paints no area by itself,
   // the areas it appears in.
   const regions = [
-    { id: "selectedRow", selector: "#zotero-collections-tree .row.selected, #zotero-items-tree .row.selected",
+    { id: "selectedRow", selector: ":is(#zotero-collections-tree, .zotero-collections-tree, #zotero-items-tree, .zotero-items-tree) .row.selected",
       key: "selected", related: ["selectedText", "inactiveSelected", "accent"] },
-    { id: "search", selector: "#zotero-pane search-textbox",
+    { id: "search", selector: ":is(#zotero-pane, library-view) :is(search-textbox, query-textbox)",
       key: { modern: "hover", classic: "elevated" }, related: ["elevated", "accent", "text", "subtle"] },
     { id: "currentTab", selector: "#tab-bar-container .tab.selected",
       key: { modern: "elevated", classic: "background" }, related: ["accent", "text", "shadow"] },
-    { id: "columns", selector: "#zotero-items-tree .virtualized-table-header",
+    { id: "columns", selector: ":is(#zotero-items-tree, .zotero-items-tree) .virtualized-table-header",
       key: { modern: "background", classic: "toolbar" }, related: ["muted", "border"] },
-    { id: "sections", selector: ":is(#zotero-item-pane, #zotero-context-pane) collapsible-section > .head",
+    { id: "sections", selector: ":is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) collapsible-section > .head",
       key: { modern: null, classic: "toolbar" }, related: ["muted"] },
-    { id: "toolbar", selector: "#zotero-pane .zotero-toolbar",
+    { id: "toolbar", selector: ":is(#zotero-pane, library-view) .zotero-toolbar",
       key: { modern: null, classic: "toolbar" }, related: ["text", "hover", "border"] },
-    { id: "tags", selector: "#zotero-tag-selector-container", key: "sidebar", related: ["text", "muted", "border"] },
-    { id: "collections", selector: "#zotero-collections-pane", key: "sidebar", related: ["text", "hover", "inactiveSelected"] },
-    { id: "items", selector: "#zotero-items-pane-container, #zotero-items-pane",
+    { id: "tags", selector: ":is(#zotero-tag-selector-container, .zotero-tag-selector-container)", key: "sidebar",
+      related: ["text", "muted", "border"] },
+    { id: "collections", selector: ":is(#zotero-collections-pane, .zotero-collections-pane)", key: "sidebar",
+      related: ["text", "hover", "inactiveSelected"] },
+    { id: "items", selector: "#zotero-items-pane-container, .zotero-items-pane-container, #zotero-items-pane, .zotero-items-pane",
       key: "background", related: ["text", "muted", "hover", "border", "shadow"] },
-    { id: "itemPane", selector: "#zotero-item-pane, #zotero-context-pane",
+    { id: "itemPane", selector: "#zotero-item-pane, .zotero-item-pane, #zotero-context-pane",
       key: "background", related: ["text", "subtle", "border", "accent", "shadow"] },
     { id: "titleBar", selector: "#zotero-title-bar, #titlebar", key: "sidebar", related: ["text", "muted", "hover"] }
   ];
@@ -253,12 +255,16 @@
     if (fields.childElementCount) panel.append(fields);
     panel.append(body, foot);
 
+    // Library tabs in the background stay in the document and keep their size (Zotero 11).
+    const inShownTab = element => element.checkVisibility?.({ checkVisibilityCSS: true }) !== false;
+
     // Clicking inside the panel moves focus off the tree, which would hide focused selection colors
     // (Accent / Selected row / Selected row text). Keep one tree's selected row showing the focused
     // color while editing, except while working on "Unfocused selection".
     function setPreviewFocus(on) {
       if (on && !closed) {
-        const target = doc.querySelector?.("#zotero-items-tree .row.selected") ? "items" : "collections";
+        const selectedItems = [...doc.querySelectorAll?.(":is(#zotero-items-tree, .zotero-items-tree) .row.selected") || []];
+        const target = selectedItems.some(inShownTab) ? "items" : "collections";
         doc.documentElement.setAttribute("data-mzt-preview-focus", target);
       }
       else doc.documentElement.removeAttribute("data-mzt-preview-focus");
@@ -316,6 +322,7 @@
     // The visible elements of an area, leaving out collapsed slivers and any inside another one of them.
     function regionElements(region) {
       const found = [...doc.querySelectorAll(region.selector)].filter(element => {
+        if (!inShownTab(element)) return false;
         const r = element.getBoundingClientRect();
         return r.width > 8 && r.height > 8 && r.bottom > 0 && r.right > 0 && r.top < win.innerHeight && r.left < win.innerWidth;
       });

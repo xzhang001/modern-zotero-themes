@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-适用于 Zotero 7–10 的现代主题插件。Zotero 的三栏、工具栏和使用方式保持不变。
+适用于 Zotero 7–11 的现代主题插件。Zotero 的三栏、工具栏和使用方式保持不变。
 
 ![使用 Catppuccin Latte、Paper 和 Nord 主题的 Zotero](docs/images/zh-CN/hero.webp)
 

@@ -26,6 +26,23 @@ test('highlight areas name real colors and have a name in every language', () =>
   }
 });
 
+// Zotero 11 adds the tab ID to these ids in every library view but a window's first; the class stays.
+test('selectors for parts of a library view match every library view', () => {
+  const ids = ['trees', 'collections-pane', 'collections-tree', 'collections-splitter', 'toolbar-collection-tree', 'tags-splitter',
+    'tag-selector-container', 'tag-selector', 'layout-switcher', 'items-pane-container', 'toolbar-item-tree', 'items-pane',
+    'items-tree', 'items-splitter', 'item-pane'].map(name => 'zotero-' + name);
+  const sources = Object.fromEntries(['modern', 'layout', 'collection-icons'].map(name => [name + '.css',
+    fs.readFileSync(path.join(__dirname, `../plugin/styles/${name}.css`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')]));
+  for (const region of editor.regions) sources['region ' + region.id] = region.selector;
+  for (const [name, source] of Object.entries(sources)) {
+    for (const id of ids) {
+      const alone = new RegExp(`#${id}(?![\\w-])(?!,\\s*(?:\\.${id}(?![\\w-])|splitter\\[id\\^="${id}-"\\]))`);
+      assert.doesNotMatch(source, alone, `${name}: #${id}`);
+    }
+    assert.doesNotMatch(source, /#zotero-pane(?![\w-])(?!, library-view)/, name);
+  }
+});
+
 test('a color points at the areas painted in it, else the areas it appears in', () => {
   const ids = (key, layout) => editor.regionsFor(key, layout).map(region => region.id);
   assert.deepEqual(ids('sidebar', 'modern'), ['tags', 'collections', 'titleBar']);
@@ -36,37 +53,31 @@ test('a color points at the areas painted in it, else the areas it appears in', 
   assert.deepEqual(ids('accent', 'modern'), ['selectedRow', 'search', 'currentTab', 'itemPane']);
 });
 
-test('the editor opens centered in the window and drags without jumping', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../plugin/styles/theme-editor.css'), 'utf8');
-  const rule = css.match(/#mzt-theme-editor\s*\{[^}]*\}/)?.[0] || '';
-  assert.match(rule, /top:\s*50%/);
-  assert.match(rule, /left:\s*50%/);
-  assert.match(rule, /transform:\s*translate\(-50%,\s*-50%\)/);
-
-  function fakeNode(tag) {
-    const attrs = new Map();
-    const listeners = new Map();
-    const node = {
-      tag, className: '', textContent: '', value: '', children: [], dataset: {},
-      style: { setProperty(k, v) { this[k] = v; } },
-      get childElementCount() { return this.children.length; },
-      append(...items) { this.children.push(...items); },
-      remove() {},
-      replaceChildren() { this.children = []; },
-      setAttribute(k, v) { attrs.set(k, String(v)); },
-      getAttribute(k) { return attrs.get(k) ?? null; },
-      removeAttribute(k) { attrs.delete(k); },
-      toggleAttribute(k, on) { if (on) attrs.set(k, ''); else attrs.delete(k); },
-      addEventListener(type, fn) { (listeners.get(type) || listeners.set(type, new Set()).get(type)).add(fn); },
-      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
-      dispatch(type, event) { for (const fn of [...(listeners.get(type) || [])]) fn(event); },
-      setPointerCapture() {},
-      closest() { return null; },
-      contains() { return false; },
-      getBoundingClientRect: () => ({ left: 420, top: 180, width: 360, height: 540 })
-    };
-    return node;
-  }
+function fakeNode(tag) {
+  const attrs = new Map();
+  const listeners = new Map();
+  const node = {
+    tag, className: '', textContent: '', value: '', children: [], dataset: {},
+    style: { setProperty(k, v) { this[k] = v; } },
+    get childElementCount() { return this.children.length; },
+    append(...items) { this.children.push(...items); },
+    remove() {},
+    replaceChildren() { this.children = []; },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.get(k) ?? null; },
+    removeAttribute(k) { attrs.delete(k); },
+    toggleAttribute(k, on) { if (on) attrs.set(k, ''); else attrs.delete(k); },
+    addEventListener(type, fn) { (listeners.get(type) || listeners.set(type, new Set()).get(type)).add(fn); },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    dispatch(type, event) { for (const fn of [...(listeners.get(type) || [])]) fn(event); },
+    setPointerCapture() {},
+    closest() { return null; },
+    contains() { return false; },
+    getBoundingClientRect: () => ({ left: 420, top: 180, width: 360, height: 540 })
+  };
+  return node;
+}
+function fakeMainWindow(selectedItems = []) {
   const root = fakeNode('window');
   const win = {
     innerWidth: 1200, innerHeight: 900,
@@ -76,10 +87,21 @@ test('the editor opens centered in the window and drags without jumping', () => 
       documentElement: root,
       getElementById: () => null,
       querySelector: () => null,
-      querySelectorAll: () => [],
+      querySelectorAll: () => selectedItems,
       createElementNS: (_, tag) => fakeNode(tag)
     }
   };
+  return win;
+}
+
+test('the editor opens centered in the window and drags without jumping', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../plugin/styles/theme-editor.css'), 'utf8');
+  const rule = css.match(/#mzt-theme-editor\s*\{[^}]*\}/)?.[0] || '';
+  assert.match(rule, /top:\s*50%/);
+  assert.match(rule, /left:\s*50%/);
+  assert.match(rule, /transform:\s*translate\(-50%,\s*-50%\)/);
+
+  const win = fakeMainWindow();
   const theme = themes.get('modern-light');
   const handle = editor.open({
     win, themes, locale: 'en', kind: 'builtin', reference: theme, start: theme,
@@ -93,4 +115,24 @@ test('the editor opens centered in the window and drags without jumping', () => 
   assert.equal(handle.panel.style.top, '220px');
   head.dispatch('pointerup', {});
   handle.close();
+});
+
+test('the selection preview ignores items selected in a background library tab', () => {
+  const theme = themes.get('modern-light');
+  const previewFocus = selectedItems => {
+    const win = fakeMainWindow(selectedItems);
+    const handle = editor.open({
+      win, themes, locale: 'en', kind: 'builtin', reference: theme, start: theme,
+      onPreview() {}, onSave() {}, onDelete() {}, onCancel() {}
+    });
+    const target = win.document.documentElement.getAttribute('data-mzt-preview-focus');
+    handle.close();
+    return target;
+  };
+  const shown = { checkVisibility: () => true };
+  const background = { checkVisibility: () => false };
+  assert.equal(previewFocus([background]), 'collections');
+  assert.equal(previewFocus([background, shown]), 'items');
+  // Zotero versions without checkVisibility() have one library view.
+  assert.equal(previewFocus([{}]), 'items');
 });

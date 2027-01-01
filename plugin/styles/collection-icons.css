@@ -3,16 +3,18 @@
 @media (forced-colors: none) {
   /* !important: Zotero draws folder icons as per-state backgrounds (focus-states mixin) whose selectors
      outrank anything reasonable here; the monochrome option's filter must not grey a chosen color. */
-  :root[data-mzt-theme] #zotero-collections-tree .cell-icon[data-mzt-icon] {
+  :root[data-mzt-theme] :is(#zotero-collections-tree, .zotero-collections-tree) .cell-icon[data-mzt-icon] {
     background: var(--mzt-icon-color, var(--mzt-muted)) !important;
     mask: var(--mzt-icon-mask) center / 16px 16px no-repeat;
     filter: none !important;
   }
-  :root[data-mzt-theme][data-mzt-preview-focus="collections"] #zotero-collections-tree .row.selected .cell-icon[data-mzt-icon],
-  :root[data-mzt-theme] #zotero-collections-tree .virtualized-table:focus-within .row.selected .cell-icon[data-mzt-icon] {
+  :root[data-mzt-theme][data-mzt-preview-focus="collections"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .row.selected .cell-icon[data-mzt-icon],
+  :root[data-mzt-theme] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .virtualized-table:focus-within .row.selected .cell-icon[data-mzt-icon] {
     background: var(--mzt-selectedText) !important;
   }
-  :root[data-mzt-theme] #zotero-collections-tree .cell-icon[data-mzt-emoji] {
+  :root[data-mzt-theme] :is(#zotero-collections-tree, .zotero-collections-tree) .cell-icon[data-mzt-emoji] {
     background: none !important;
     filter: none !important;
     display: inline-flex;
@@ -21,7 +23,7 @@
     font-size: 13px;
     line-height: 1;
   }
-  :root[data-mzt-theme] #zotero-collections-tree .cell-icon[data-mzt-emoji]::before {
+  :root[data-mzt-theme] :is(#zotero-collections-tree, .zotero-collections-tree) .cell-icon[data-mzt-emoji]::before {
     content: attr(data-mzt-emoji);
   }
 
@@ -31,6 +33,7 @@
     --arrowpanel-color: var(--mzt-text);
     --arrowpanel-border-color: var(--mzt-border);
     --panel-background: var(--mzt-elevated);
+    --panel-background-color: var(--mzt-elevated);
     --panel-color: var(--mzt-text);
     --panel-border-color: var(--mzt-border);
   }

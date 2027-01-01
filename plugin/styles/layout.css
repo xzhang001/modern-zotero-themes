@@ -23,97 +23,111 @@
   }
 
   /* Canvas and content card */
-  :root[data-mzt-layout="modern"] :is(#zotero-trees, #zotero-collections-pane, #zotero-toolbar-collection-tree,
-    #zotero-tag-selector-container, #zotero-tag-selector) {
+  :root[data-mzt-layout="modern"] :is(#zotero-trees, .zotero-trees, #zotero-collections-pane,
+    .zotero-collections-pane, #zotero-toolbar-collection-tree, .zotero-toolbar-collection-tree,
+    #zotero-tag-selector-container, .zotero-tag-selector-container, #zotero-tag-selector, .zotero-tag-selector) {
     background: var(--mzt-canvas);
   }
   /* Sidebar states are re-tinted for the darker canvas: hover darkens, inactive selection lifts to the card color. */
-  :root[data-mzt-layout="modern"] #zotero-collections-pane {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-pane, .zotero-collections-pane) {
     --mzt-hover: color-mix(in srgb, var(--mzt-text) 7%, transparent);
     --mzt-inactiveSelected: var(--mzt-background);
     --color-quarternary-on-sidepane: var(--mzt-background);
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .virtualized-table:not(:focus-within) .row.selected {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .virtualized-table:not(:focus-within) .row.selected {
     box-shadow: 0 0 0 1px var(--mzt-border), 0 1px 2px var(--mzt-shadow);
   }
   /* Content: list and item pane are separate cards; the native splitter between them is the gap. */
-  :root[data-mzt-layout="modern"] #zotero-layout-switcher {
+  :root[data-mzt-layout="modern"] :is(#zotero-layout-switcher, .zotero-layout-switcher) {
     margin: var(--mzt-gutter-top) var(--mzt-gutter) var(--mzt-gutter-bottom) 0;
     background: transparent;
     /* Zotero paints the item pane with sidepane material; on a card it should match the list. */
     --color-sidepane: var(--mzt-background);
     --material-sidepane: var(--mzt-background);
   }
-  :root[data-mzt-layout="modern"] #zotero-layout-switcher > :is(#zotero-items-pane-container, #zotero-item-pane) {
+  :root[data-mzt-layout="modern"] :is(#zotero-layout-switcher,
+    .zotero-layout-switcher) > :is(#zotero-items-pane-container, .zotero-items-pane-container, #zotero-item-pane,
+    .zotero-item-pane) {
     border: 1px solid var(--mzt-card-border);
     border-radius: var(--mzt-card-radius);
     background: var(--mzt-background);
     box-shadow: 0 1px 2px var(--mzt-shadow), 0 10px 28px -14px var(--mzt-shadow);
     overflow: hidden;
   }
-  :root[data-mzt-layout="modern"] #zotero-layout-switcher :is(#zotero-items-pane-container, #zotero-items-pane,
-    #zotero-items-tree, #zotero-item-pane, #zotero-view-item-sidenav) {
+  :root[data-mzt-layout="modern"] :is(#zotero-layout-switcher,
+    .zotero-layout-switcher) :is(#zotero-items-pane-container, .zotero-items-pane-container, #zotero-items-pane,
+    .zotero-items-pane,
+    #zotero-items-tree, .zotero-items-tree, #zotero-item-pane, .zotero-item-pane, #zotero-view-item-sidenav) {
     background: var(--mzt-background);
   }
 
   /* Dividers: gaps between frame and cards need no line; splitters keep their native hit area. */
-  :root[data-mzt-layout="modern"] #zotero-collections-splitter {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-splitter, splitter[id^="zotero-collections-splitter-"]) {
     background: transparent;
     border-color: transparent;
   }
-  :root[data-mzt-layout="modern"] #zotero-tags-splitter {
+  :root[data-mzt-layout="modern"] :is(#zotero-tags-splitter, splitter[id^="zotero-tags-splitter-"]) {
     border-color: transparent;
     background: linear-gradient(var(--mzt-guide), var(--mzt-guide)) center / calc(100% - 24px) 1px no-repeat;
   }
-  :root[data-mzt-layout="modern"] #zotero-items-splitter {
+  :root[data-mzt-layout="modern"] :is(#zotero-items-splitter, .zotero-items-splitter) {
     border: none;
     background: transparent;
   }
   /* Zotero's splitter takes no layout space (negative margins), so the gap is a margin on the item pane;
      the splitter's hit area then sits inside the gap. */
-  :root[data-mzt-layout="modern"] #zotero-layout-switcher[orient="horizontal"] > #zotero-item-pane {
+  :root[data-mzt-layout="modern"] :is(#zotero-layout-switcher,
+    .zotero-layout-switcher)[orient="horizontal"] > :is(#zotero-item-pane, .zotero-item-pane) {
     margin-inline-start: var(--mzt-gutter);
   }
-  :root[data-mzt-layout="modern"] #zotero-layout-switcher[orient="vertical"] > #zotero-item-pane {
+  :root[data-mzt-layout="modern"] :is(#zotero-layout-switcher,
+    .zotero-layout-switcher)[orient="vertical"] > :is(#zotero-item-pane, .zotero-item-pane) {
     margin-block-start: var(--mzt-gutter);
   }
 
   /* Toolbars */
-  :root[data-mzt-layout="modern"] #zotero-pane .zotero-toolbar {
+  :root[data-mzt-layout="modern"] :is(#zotero-pane, library-view) .zotero-toolbar {
     background: transparent;
     box-shadow: none;
   }
-  :root[data-mzt-layout="modern"] #zotero-toolbar-collection-tree {
+  :root[data-mzt-layout="modern"] :is(#zotero-toolbar-collection-tree, .zotero-toolbar-collection-tree) {
     border-bottom: none;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-toolbar-item-tree, #zotero-item-pane-header) {
+  :root[data-mzt-layout="modern"] :is(#zotero-toolbar-item-tree, .zotero-toolbar-item-tree, #zotero-item-pane-header) {
     border-bottom: 1px solid var(--mzt-border);
   }
-  :root[data-mzt-layout="modern"] #zotero-pane :is(toolbarbutton, .toolbar-button):not([disabled="true"]):not(:disabled):hover {
+  :root[data-mzt-layout="modern"] :is(#zotero-pane, library-view) :is(toolbarbutton,
+    .toolbar-button):not([disabled="true"]):not(:disabled):hover {
     box-shadow: none;
   }
 
   /* Search: filled field, no outline until focused */
-  :root[data-mzt-layout="modern"] #zotero-pane search-textbox {
+  :root[data-mzt-layout="modern"] :is(#zotero-pane, library-view) :is(search-textbox, query-textbox) {
     background: var(--mzt-hover);
     border-color: transparent;
     border-radius: var(--mzt-control-radius);
     box-shadow: none;
   }
-  :root[data-mzt-layout="modern"] #zotero-pane search-textbox:focus-within {
+  :root[data-mzt-layout="modern"] :is(#zotero-pane, library-view) :is(search-textbox, query-textbox):focus-within {
     background: var(--mzt-elevated);
     border-color: var(--mzt-accent);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--mzt-accent) 18%, transparent);
   }
 
   /* Trees: rounded rows; selection keeps Zotero's solid fill because native icons turn white there. */
-  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, #zotero-items-tree) .row,
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row.selected:is(.first-selected, .last-selected) {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree, #zotero-items-tree,
+    .zotero-items-tree) .row,
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .row.selected:is(.first-selected, .last-selected) {
     border-radius: 6px;
   }
-  :root[data-mzt-layout="modern"][data-mzt-preview-focus="items"] #zotero-items-tree .row.selected:not(.drop):not(.flashing),
-  :root[data-mzt-layout="modern"][data-mzt-preview-focus="collections"] #zotero-collections-tree .row.selected:not(.drop):not(.flashing),
-  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, #zotero-items-tree):focus-within
+  :root[data-mzt-layout="modern"][data-mzt-preview-focus="items"] :is(#zotero-items-tree,
+    .zotero-items-tree) .row.selected:not(.drop):not(.flashing),
+  :root[data-mzt-layout="modern"][data-mzt-preview-focus="collections"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .row.selected:not(.drop):not(.flashing),
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree, #zotero-items-tree,
+    .zotero-items-tree):focus-within
     .row.selected:not(.drop):not(.flashing) {
     box-shadow: none;
   }
@@ -122,35 +136,38 @@
      comes from type and depth, never from spacing between rows. */
   /* Library names and the "Group Libraries"/"Feeds" headers read as section labels. Zotero marks header
      rows only on macOS (.spacer-header); elsewhere the groups header is known by its icon. */
-  :root[data-mzt-layout="modern"] #zotero-collections-tree
-    .row:is(:has(.cell-icon:is(.icon-library, .icon-feed-library, .icon-groups)), :has(.spacer-header)) .cell-text:not(input) {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree)
+    .row:is(:has(.cell-icon:is(.icon-library, .icon-feed-library, .icon-groups)),
+    :has(.spacer-header)) .cell-text:not(input) {
     font-size: 0.85em;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree
-    .row:not(.selected):is(:has(.cell-icon:is(.icon-library, .icon-feed-library, .icon-groups)), :has(.spacer-header)) .cell-text:not(input) {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree)
+    .row:not(.selected):is(:has(.cell-icon:is(.icon-library, .icon-feed-library, .icon-groups)),
+    :has(.spacer-header)) .cell-text:not(input) {
     color: var(--mzt-muted);
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree)
     .row:is(:has(.cell-icon:is(.icon-library, .icon-feed-library, .icon-groups)), :has(.spacer-header)) .cell-icon {
     display: none;
   }
   /* Top-level folders with subfolders act as group headings, as do group libraries under their header;
      deeper parents stay regular so long nested names keep their width. */
-  :root[data-mzt-layout="modern"] #zotero-collections-tree
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree)
     .row[aria-level="2"][aria-expanded]:has(.cell-icon.icon-collection) .cell-text:not(input),
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row:has(.cell-icon.icon-library-group) .cell-text:not(input) {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .row:has(.cell-icon.icon-library-group) .cell-text:not(input) {
     font-weight: 600;
   }
   /* Built-in views step back so the user's own folders lead. */
-  :root[data-mzt-layout="modern"] #zotero-collections-tree
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree)
     .row:not(.selected):has(.cell-icon:is(.icon-recent, .icon-publications, .icon-duplicates, .icon-unfiled,
       .icon-retracted, .icon-trash, .icon-trash-full)) {
     color: var(--mzt-muted);
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree)
     .row:not(.selected):has(.cell-icon:is(.icon-recent, .icon-publications, .icon-duplicates, .icon-unfiled,
       .icon-retracted, .icon-trash, .icon-trash-full)) .cell-icon {
     opacity: 0.7;
@@ -158,7 +175,7 @@
   /* Indent guides: one hairline per nesting level below the top folders, drawn inside Zotero's own
      16px indent padding under the parent's twisty. Whole-pixel stops: half-pixel lines vanish at
      some row offsets. */
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row .cell-indent {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree) .row .cell-indent {
     align-self: stretch;
     background-image: repeating-linear-gradient(to right,
       transparent 0 7px, var(--mzt-guide) 7px 8px, transparent 8px 16px);
@@ -166,25 +183,27 @@
     background-size: calc(100% - 16px) 100%;
     background-repeat: no-repeat;
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row .cell-indent:dir(rtl) {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree) .row .cell-indent:dir(rtl) {
     background-image: repeating-linear-gradient(to left,
       transparent 0 7px, var(--mzt-guide) 7px 8px, transparent 8px 16px);
     background-position: calc(100% - 16px) 0;
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .virtualized-table:focus-within .row.selected .cell-indent {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .virtualized-table:focus-within .row.selected .cell-indent {
     background-image: none;
   }
   /* Each library splits into the user's folders and the built-in views (saved searches through Trash).
      runtime.js gives every row the number of section starts at or before it (--mzt-section-shift);
      rows move down by that many gaps, the divider sits centered in the gap above the first built-in
      row, and the scroll area grows by the total so the last rows stay reachable. */
-  :root[data-mzt-layout="modern"] #zotero-collections-tree {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree) {
     --mzt-section-gap: 12px;
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree) .row {
     translate: 0 calc(var(--mzt-section-shift, 0) * var(--mzt-section-gap));
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row[data-mzt-section-start]::before {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree,
+    .zotero-collections-tree) .row[data-mzt-section-start]::before {
     content: "";
     position: absolute;
     inset-inline: 8px;
@@ -193,33 +212,33 @@
     background: var(--mzt-guide);
     pointer-events: none;
   }
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .virtualized-table-body > * {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree) .virtualized-table-body > * {
     margin-block-end: calc(var(--mzt-section-shift-total, 0) * var(--mzt-section-gap));
   }
   /* Zotero's blank separator row before groups and feeds becomes a hairline. It carries no marker
      besides its fixed 8px height (collectionTree.jsx _separatorHeight). */
-  :root[data-mzt-layout="modern"] #zotero-collections-tree .row[style*="height: 8px;"] {
+  :root[data-mzt-layout="modern"] :is(#zotero-collections-tree, .zotero-collections-tree) .row[style*="height: 8px;"] {
     background: linear-gradient(var(--mzt-guide), var(--mzt-guide)) center / calc(100% - 16px) 1px no-repeat;
   }
   /* Optional: monochrome folder icons; color returns on hover and selection. */
-  :root[data-mzt-layout="modern"][data-mzt-folder-icons="mono"] #zotero-collections-tree
+  :root[data-mzt-layout="modern"][data-mzt-folder-icons="mono"] :is(#zotero-collections-tree, .zotero-collections-tree)
     .row:not(.selected):not(:hover) .cell-icon {
     filter: grayscale(1);
   }
 
-  :root[data-mzt-layout="modern"] #zotero-items-tree .row:not(.selected) .cell:not(.primary) {
+  :root[data-mzt-layout="modern"] :is(#zotero-items-tree, .zotero-items-tree) .row:not(.selected) .cell:not(.primary) {
     color: var(--mzt-muted);
   }
-  :root[data-mzt-layout="modern"] #zotero-items-tree .virtualized-table-header {
+  :root[data-mzt-layout="modern"] :is(#zotero-items-tree, .zotero-items-tree) .virtualized-table-header {
     background: var(--mzt-background);
     box-shadow: inset 0 -1px var(--mzt-border);
   }
-  :root[data-mzt-layout="modern"] #zotero-items-tree .virtualized-table-header .cell {
+  :root[data-mzt-layout="modern"] :is(#zotero-items-tree, .zotero-items-tree) .virtualized-table-header .cell {
     color: var(--mzt-muted);
     font-weight: 500;
     border-color: transparent;
   }
-  :root[data-mzt-layout="modern"] #zotero-items-tree .virtualized-table-header:hover .cell {
+  :root[data-mzt-layout="modern"] :is(#zotero-items-tree, .zotero-items-tree) .virtualized-table-header:hover .cell {
     border-color: var(--mzt-border);
   }
 
@@ -234,54 +253,62 @@
   :root[data-mzt-layout="modern"] #zotero-view-item {
     padding-inline: 16px 12px;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) collapsible-section {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) collapsible-section {
     padding-block: 6px 10px;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) collapsible-section > .head {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) collapsible-section > .head {
     margin-block-end: 6px;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) #info-table {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) #info-table {
     row-gap: 7px;
     column-gap: 16px;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) :is(abstract-box, notes-box, attachments-box) editable-text {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) :is(abstract-box,
+    notes-box, attachments-box) editable-text {
     line-height: 1.6;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) collapsible-section > .head {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) collapsible-section > .head {
     background: transparent;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) collapsible-section > .head .title {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) collapsible-section > .head .title {
     color: var(--mzt-text);
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) collapsible-section > .head .title::before {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) collapsible-section > .head .title::before {
     fill: var(--mzt-icon-tint);
     stroke: var(--mzt-icon-tint);
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) .meta-label {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) .meta-label {
     justify-content: flex-start;
     text-align: start;
     color: var(--mzt-subtle);
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) .meta-label > label {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) .meta-label > label {
     text-align: start;
   }
   /* Creator labels: drag handle moves to the column end and the type dropmarker follows the text,
      so "Author" lines up with the other labels. */
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) .meta-label[fieldname^="creator"] {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) .meta-label[fieldname^="creator"] {
     justify-content: flex-start;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) .meta-label > .zotero-clicky-grippy {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) .meta-label > .zotero-clicky-grippy {
     order: 1;
     margin-inline-start: auto;
   }
-  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, #zotero-context-pane) .creator-type-label {
+  :root[data-mzt-layout="modern"] :is(#zotero-item-pane, .zotero-item-pane, #zotero-context-pane) .creator-type-label {
     flex-direction: row-reverse;
     justify-content: flex-end;
     margin-inline-start: -4px;
   }
 
   /* Empty fields stay out of the way until the user starts editing anything in the Info section. */
-  :root[data-mzt-layout="modern"][data-mzt-empty-fields="hide"] :is(#zotero-item-pane, #zotero-context-pane) #info-box:not(:focus-within)
+  :root[data-mzt-layout="modern"][data-mzt-empty-fields="hide"] :is(#zotero-item-pane, .zotero-item-pane,
+    #zotero-context-pane) #info-box:not(:focus-within)
     .meta-row:has(editable-text.value):not(:has(editable-text.value[value]:not([value=""]))):not(:has(.meta-label[fieldname="title"])) {
     display: none;
   }
