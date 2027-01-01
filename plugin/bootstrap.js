@@ -1,4 +1,4 @@
-/* Zotero 7–10 bootstrapped extension; deliberately avoids version-specific imports. */
+/* Zotero 7–11 bootstrapped extension; deliberately avoids version-specific imports. */
 var modernThemes;
 var chromeHandle;
 
@@ -35,5 +35,8 @@ function shutdown() {
 }
 function onMainWindowLoad({ window }) { modernThemes?.attach(window); }
 function onMainWindowUnload({ window }) { modernThemes?.detach(window); }
+// Zotero 11: a window can hold several library views, which come and go while it is open.
+function onLibraryViewLoad({ window }) { modernThemes?.syncLibraryViews(window); }
+function onLibraryViewUnload({ window }) { modernThemes?.syncLibraryViews(window); }
 function install() {}
 function uninstall() {}

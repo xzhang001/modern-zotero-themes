@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Modern themes for Zotero 7–10. Zotero's three panes, toolbars and workflow stay where they are.
+Modern themes for Zotero 7–11. Zotero's three panes, toolbars and workflow stay where they are.
 
 ![Zotero with Modern Zotero Themes in Catppuccin Latte, Paper and Nord](docs/images/en/hero.webp)
 

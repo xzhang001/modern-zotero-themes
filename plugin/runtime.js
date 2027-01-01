@@ -27,7 +27,7 @@
     const menuItemID = "mzt-set-collection-icon";
     const rootAttributes = ["data-mzt-theme", "data-mzt-layout", "data-mzt-empty-fields", "data-mzt-folder-icons",
       "data-mzt-zotero-scheme"];
-    // Zotero's General → Appearance setting (Zotero 7–10).
+    // Zotero's General → Appearance setting (Zotero 7–11).
     const appearancePref = "browser.theme.toolbar-theme";
     const appearances = { dark: 0, light: 1, auto: 2 };
     // Built-in views that close each library in the collection tree. The modern layout opens a gap with a
@@ -38,7 +38,8 @@
     const sectionStartAttribute = "data-mzt-section-start";
     const sectionShiftProperty = "--mzt-section-shift";
     const sectionTotalProperty = "--mzt-section-shift-total";
-    const rowIDPrefix = "collection-tree-row-";
+    // "collection-tree-row-3"; Zotero 11 puts the tab ID in the middle in all but a window's first library view.
+    const rowIDPattern = /^collection-tree(?:-.+)?-row-(\d+)$/;
     // Reader tabs load reader.html in a <browser> inside the main window, and the PDF view loads viewer.html
     // in a frame inside that; note editors (item pane, reader side pane) load editor.html in an iframe inside
     // <note-editor>. Their stylesheets can't be linked from the plugin (these pages' principal can't load
@@ -167,9 +168,18 @@
       }
       notify();
     }
-    function collectionRows(win) {
-      const tree = win.document.getElementById?.("zotero-collections-tree");
-      return tree ? Array.from(tree.querySelectorAll(`.row[id^="${rowIDPrefix}"]`)) : [];
+    // The collection trees of a window, each with the data behind its rows: one per library view in
+    // Zotero 11 (possibly none), and a single one before that. `view` is missing while Zotero is still loading it.
+    function collectionTrees(win) {
+      const pane = win.ZoteroPane;
+      const trees = pane?.libraryViews
+        ? Array.from(pane.libraryViews, view => ({ view: view.collectionsView, tree: view.getElement("zotero-collections-tree") }))
+        : [{ view: pane?.collectionsView, tree: win.document.getElementById?.("zotero-collections-tree") }];
+      return trees.filter(({ tree }) => tree);
+    }
+    const rowIndex = row => Number(row.id.match(rowIDPattern)?.[1] ?? -1);
+    function collectionRows(tree) {
+      return Array.from(tree.querySelectorAll('.row[id^="collection-tree"]')).filter(row => rowIndex(row) >= 0);
     }
     function storedIcons() {
       let parsed;
@@ -199,9 +209,10 @@
       else icon.style.removeProperty("--mzt-icon-color");
     }
     function markCollectionSections(win) {
-      const view = win.ZoteroPane?.collectionsView;
-      const tree = win.document.getElementById?.("zotero-collections-tree");
-      if (!view || !tree) return;
+      collectionTrees(win).forEach(markTree);
+    }
+    function markTree({ view, tree }) {
+      if (!view) return;
       const builtIn = index => builtInRowTypes.has(view.getRow(index)?.type);
       // shifts[i]: section starts at or before row i
       const shifts = [];
@@ -211,14 +222,41 @@
       }
       tree.style.setProperty(sectionTotalProperty, shifts.length ? shifts[shifts.length - 1] : 0);
       const icons = storedIcons();
-      for (const row of collectionRows(win)) {
-        const index = Number(row.id.slice(rowIDPrefix.length));
+      for (const row of collectionRows(tree)) {
+        const index = rowIndex(row);
         decorateIcon(row, view.getRow(index), icons);
         const shift = shifts[index] ?? 0;
         row.toggleAttribute(sectionStartAttribute, index > 0 && shift > shifts[index - 1]);
         if (shift) row.style.setProperty(sectionShiftProperty, shift);
         else row.style.removeProperty(sectionShiftProperty);
       }
+    }
+    function unmarkTree(tree) {
+      for (const row of collectionRows(tree)) {
+        row.removeAttribute(sectionStartAttribute);
+        row.style.removeProperty(sectionShiftProperty);
+        decorateIcon(row, null, new Map());
+      }
+      tree.style.removeProperty(sectionTotalProperty);
+    }
+    // Follows the library views a window has right now: watches new collection trees and lets go of closed ones.
+    function syncLibraryViews(win) {
+      const state = windows.get(win);
+      if (!state) return;
+      const trees = collectionTrees(win);
+      for (const [tree, observer] of state.sections) {
+        if (trees.some(entry => entry.tree === tree)) continue;
+        observer.disconnect();
+        state.sections.delete(tree);
+      }
+      for (const { tree } of trees) {
+        if (state.sections.has(tree)) continue;
+        // Only this tree, but with its data looked up each time: Zotero may still be loading it now.
+        const observer = new win.MutationObserver(() => collectionTrees(win).filter(entry => entry.tree === tree).forEach(markTree));
+        observer.observe(tree, { childList: true, subtree: true });
+        state.sections.set(tree, observer);
+      }
+      markCollectionSections(win);
     }
     // "Set Icon…" in the collection context menu, shown only for collections.
     function addIconMenu(win) {
@@ -233,22 +271,36 @@
       // Must stay after Zotero's own entries: buildCollectionContextMenu() maps its options to
       // menu.childNodes by index, so anything inserted in between shifts and breaks the whole menu.
       menu.append(separator, item);
-      const selected = () => {
-        const treeRow = win.ZoteroPane?.getCollectionTreeRow?.();
-        return treeRow?.type === "collection" && libraryKeyPattern.test(treeRow.ref?.libraryKey) ? treeRow : null;
+      // The one collection the menu is for. Since Zotero 11, right-clicking an unselected row leaves the
+      // selection alone and marks that row as the target instead.
+      const menuCollection = () => {
+        const pane = win.ZoteroPane;
+        const active = collectionTrees(win).find(({ view }) => view && view === pane.collectionsView);
+        if (!active) return null;
+        const rows = collectionRows(active.tree);
+        const target = rows.find(row => row.classList?.contains("target"));
+        // getCollectionTreeRow() throws for a multiple selection in Zotero 10 and later.
+        const treeRows = target ? [active.view.getRow(rowIndex(target))]
+          : pane.getCollectionTreeRows?.() ?? [pane.getCollectionTreeRow?.()];
+        const ref = treeRows.length === 1 && treeRows[0]?.type === "collection" ? treeRows[0].ref : null;
+        if (!libraryKeyPattern.test(ref?.libraryKey)) return null;
+        const focused = active.view.selection?.focused;
+        return { key: ref.libraryKey, anchor: target || rows.find(row => rowIndex(row) === focused) || active.tree };
       };
+      // Read when the menu opens: Zotero may clear the target row before the command arrives.
+      let chosen = null;
       const showing = event => {
         if (event.target !== menu) return;
-        item.hidden = separator.hidden = !selected();
+        chosen = menuCollection();
+        item.hidden = separator.hidden = !chosen;
       };
-      const command = () => {
-        const treeRow = selected();
-        if (!treeRow) return;
-        const key = treeRow.ref.libraryKey;
-        const index = win.ZoteroPane.collectionsView.selection?.focused;
-        const anchorRow = doc.getElementById(rowIDPrefix + index) || doc.getElementById("zotero-collections-tree");
+      const command = event => {
+        // The menu's own handler throws in Zotero 7 for items it doesn't know.
+        event.stopPropagation();
+        if (!chosen) return;
+        const { key, anchor } = chosen;
         collectionIcons.openPicker({
-          win, anchor: anchorRow, current: storedIcons().get(key) || null, locale: Zotero.locale,
+          win, anchor, current: storedIcons().get(key) || null, locale: Zotero.locale,
           onChange: entry => api.setCollectionIcon(key, entry)
         });
       };
@@ -356,6 +408,8 @@
       if (!state || !spec || !frameCSS.has(spec.kind) || state.frames.has(frameDoc)) return;
       const parent = frameDoc.head || frameDoc.documentElement;
       if (!parent) return;
+      // Zotero 11 moves a reader tab to another window together with its document.
+      for (const other of windows.keys()) if (other !== win) detachFrame(other, frameDoc);
       const tokens = frameDoc.createElement("style");
       tokens.id = "mzt-" + spec.kind + "-tokens";
       const sheet = frameDoc.createElement("style");
@@ -393,6 +447,12 @@
       }
       catch (error) { /* Already unloaded. */ }
     }
+    // Reader tabs and note editors that are already open in a window.
+    function attachOpenFrames(win) {
+      const doc = win.document;
+      for (const browser of doc.querySelectorAll?.("browser.reader") || []) attachFrame(win, browser.contentDocument);
+      for (const frame of doc.querySelectorAll?.("note-editor #editor-view") || []) attachFrame(win, frame.contentDocument);
+    }
     function attach(win) {
       if (!active || windows.has(win) || win.closed) return;
       const doc = win.document;
@@ -412,24 +472,20 @@
       const unload = () => detach(win);
       // hasAttribute: on XUL elements Zotero 7 (Gecko 115) returns "" rather than null for a missing attribute.
       const previous = Object.fromEntries(rootAttributes.map(name => [name, root.hasAttribute(name) ? root.getAttribute(name) : null]));
-      const sections = new win.MutationObserver(() => markCollectionSections(win));
       const menu = addIconMenu(win);
       // DOMContentLoaded from reader tabs (and frames inside them) reaches the main window, as Zotero's own
       // reader listener relies on.
       const frameLoaded = event => attachFrame(win, event.target);
-      windows.set(win, { links, tokens, iconStyles, media, unload, previous, sections, menu, frameLoaded, frames: new Map() });
+      windows.set(win, { links, tokens, iconStyles, media, unload, previous, sections: new Map(), menu, frameLoaded,
+        frames: new Map() });
       root.append(...links, tokens, iconStyles);
-      const tree = doc.getElementById?.("zotero-collections-tree");
-      if (tree) sections.observe(tree, { childList: true, subtree: true });
-      markCollectionSections(win);
+      syncLibraryViews(win);
       migrateMode(media.matches);
       media.addEventListener("change", update);
       win.addEventListener("unload", unload, { once: true });
       win.addEventListener("DOMContentLoaded", frameLoaded, true);
       update();
-      // Reader tabs and note editors that were already open when the plugin started.
-      for (const browser of doc.querySelectorAll?.("browser.reader") || []) attachFrame(win, browser.contentDocument);
-      for (const frame of doc.querySelectorAll?.("note-editor #editor-view") || []) attachFrame(win, frame.contentDocument);
+      attachOpenFrames(win);
     }
     function detach(win) {
       const state = windows.get(win);
@@ -439,13 +495,10 @@
       win.removeEventListener("unload", state.unload);
       win.removeEventListener("DOMContentLoaded", state.frameLoaded, true);
       for (const frameDoc of Array.from(state.frames.keys())) detachFrame(win, frameDoc, { restore: true });
-      state.sections.disconnect();
-      for (const row of collectionRows(win)) {
-        row.removeAttribute(sectionStartAttribute);
-        row.style.removeProperty(sectionShiftProperty);
+      for (const [tree, observer] of state.sections) {
+        observer.disconnect();
+        unmarkTree(tree);
       }
-      win.document.getElementById?.("zotero-collections-tree")?.style.removeProperty(sectionTotalProperty);
-      for (const row of collectionRows(win)) decorateIcon(row, null, new Map());
       state.menu?.remove();
       win.document.getElementById?.("mzt-icon-picker")?.hidePopup?.();
       for (const link of state.links) link.remove();
@@ -458,6 +511,8 @@
         else root.setAttribute(name, value);
       }
       windows.delete(win);
+      // Reader tabs that were moved out of this window (Zotero 11) lost their styles above.
+      for (const other of windows.keys()) if (active && !other.closed) attachOpenFrames(other);
     }
     const observer = { observe: update };
     // `kind`: "builtin" edits a built-in theme's colors, "custom" a user theme, "new" makes a user theme
@@ -614,7 +669,7 @@
       subscribe(callback) { subscribers.add(callback); return () => subscribers.delete(callback); }
     };
     return {
-      attach, detach,
+      attach, detach, syncLibraryViews,
       async start() {
         if (active) return;
         active = true;

@@ -19,15 +19,18 @@ function fakeElement() {
     style: { setProperty: (k, v) => style.set(k, v), removeProperty: k => style.delete(k) }
   };
 }
-function fakeCollectionTree(types, rendered = types.map((_, index) => index), keys = {}) {
+// `tab`: the tab ID Zotero 11 adds to the ids in every library view but a window's first.
+function fakeCollectionTree(types, rendered = types.map((_, index) => index), keys = {}, tab = null) {
+  const prefix = tab ? `collection-tree-${tab}-row-` : 'collection-tree-row-';
   const observers = new Set();
   const rows = rendered.map(index => {
     const attributes = new Set();
     const style = new Map();
     const icon = fakeElement();
+    const classes = new Set();
     return {
       icon, querySelector: selector => (selector === '.cell-icon' ? icon : null),
-      id: 'collection-tree-row-' + index, attributes,
+      id: prefix + index, attributes, classList: { contains: name => classes.has(name) }, classes,
       style: { setProperty: (k, v) => style.set(k, v), removeProperty: k => style.delete(k), get: k => style.get(k) },
       toggleAttribute(name, on) { if (on) attributes.add(name); else attributes.delete(name); },
       removeAttribute(name) { attributes.delete(name); }
@@ -38,10 +41,10 @@ function fakeCollectionTree(types, rendered = types.map((_, index) => index), ke
     observers, rows, treeStyle,
     view: { getRow: index => (index in types ? { type: types[index], ref: { libraryKey: keys[index] } } : undefined),
       get rowCount() { return types.length; } },
-    icon: index => rows.find(row => row.id === 'collection-tree-row-' + index).icon,
+    icon: index => rows.find(row => row.id === prefix + index).icon,
     element: { observers, querySelectorAll: () => rows,
       style: { setProperty: (k, v) => treeStyle.set(k, v), removeProperty: k => treeStyle.delete(k) } },
-    shift: index => rows.find(row => row.id === 'collection-tree-row-' + index).style.get('--mzt-section-shift'),
+    shift: index => rows.find(row => row.id === prefix + index).style.get('--mzt-section-shift'),
     marked: () => rows.filter(row => row.attributes.has('data-mzt-section-start')).map(row => row.id),
     mutate() { for (const observer of observers) observer.callback(); }
   };
@@ -127,7 +130,7 @@ function fakeReaderInstance(doc) {
     _iframeWindow: {}, _initPromise: Promise.resolve(), _internalReader: internal };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
-function setup(windows = [fakeWindow()], { readingProgress, themeEditor } = {}) {
+function setup(windows = [fakeWindow()], { readingProgress, themeEditor, icons = collectionIcons } = {}) {
   const prefs = new Map();
   const observers = new Map();
   const panes = new Map();
@@ -161,7 +164,7 @@ function setup(windows = [fakeWindow()], { readingProgress, themeEditor } = {}) 
     }
   };
   return { windows, prefs, observers, panes, Zotero, runtime: createRuntime({
-    Zotero, Services, Ci, Cu: { cloneInto: value => structuredClone(value) }, rootURI: 'jar:file:///plugin.xpi!/', id: 'test', version: '1.2.3', themes, collectionIcons,
+    Zotero, Services, Ci, Cu: { cloneInto: value => structuredClone(value) }, rootURI: 'jar:file:///plugin.xpi!/', id: 'test', version: '1.2.3', themes, collectionIcons: icons,
     readingProgress, themeEditor, paneImage: 'chrome://modern-zotero-themes/content/icons/palette.svg'
   }) };
 }
@@ -359,6 +362,90 @@ test('collection icons persist per libraryKey, decorate rows, and clear on reset
   assert.equal(tree.icon(1).styleMap.size, 0);
   s.runtime.stop();
   assert.equal(tree.icon(2).attributes.size, 0);
+});
+// A Zotero 11 window: several library views, the last one active, each with its own collection tree.
+function fakeLibraryViews(win, trees) {
+  const views = trees.map(tree => ({ collectionsView: tree.view, getElement: () => tree.element }));
+  win.ZoteroPane = { get libraryViews() { return views.slice(); }, get collectionsView() { return views.at(-1)?.collectionsView; } };
+  return views;
+}
+test('a collection tree whose data is not ready when the window opens is marked once its rows appear', async () => {
+  const tree = fakeCollectionTree(['library', 'collection', 'trash']);
+  const win = fakeWindow(false, tree);
+  win.ZoteroPane.collectionsView = null;
+  const s = setup([win]); await s.runtime.start();
+  assert.deepEqual(tree.marked(), []);
+  win.ZoteroPane.collectionsView = tree.view;
+  tree.mutate();
+  assert.deepEqual(tree.marked(), ['collection-tree-row-2']);
+  s.runtime.stop();
+});
+test('Zotero 11: each library view is decorated from its own rows, as views open and close', async () => {
+  const first = fakeCollectionTree(['library', 'recentlyRead', 'collection', 'trash'], undefined, { 2: '1/ABCD2345' });
+  // Filtered: the same collection is on another row than in the first view.
+  const second = fakeCollectionTree(['library', 'collection', 'trash'], undefined, { 1: '1/ABCD2345' }, 'tab-k3Xq9TzA');
+  const win = fakeWindow();
+  const views = fakeLibraryViews(win, [first]);
+  const s = setup([win]); await s.runtime.start();
+  views.push({ collectionsView: second.view, getElement: () => second.element });
+  s.runtime.syncLibraryViews(win); s.runtime.syncLibraryViews(win);
+  assert.equal(second.observers.size, 1);
+  s.Zotero.ModernZoteroThemes.setCollectionIcon('1/ABCD2345', { icon: 'star' });
+  const starred = tree => tree.rows.filter(row => row.icon.attributes.has('data-mzt-icon')).map(row => row.id);
+  assert.deepEqual(starred(first), ['collection-tree-row-2']);
+  assert.deepEqual(starred(second), ['collection-tree-tab-k3Xq9TzA-row-1']);
+  assert.deepEqual(first.marked(), ['collection-tree-row-3']);
+  assert.deepEqual(second.marked(), ['collection-tree-tab-k3Xq9TzA-row-2']);
+  // Rows changing in one tree (scrolling) leaves the other trees alone.
+  let reads = 0;
+  const getRow = first.view.getRow;
+  first.view.getRow = index => { reads++; return getRow(index); };
+  second.rows[2].attributes.clear();
+  second.mutate();
+  assert.deepEqual(second.marked(), ['collection-tree-tab-k3Xq9TzA-row-2']);
+  assert.equal(reads, 0);
+  views.pop(); s.runtime.syncLibraryViews(win);
+  assert.equal(second.observers.size, 0); assert.equal(first.observers.size, 1);
+  // All library tabs can be closed.
+  views.pop(); s.runtime.syncLibraryViews(win);
+  assert.equal(first.observers.size, 0);
+  s.runtime.stop();
+});
+test('"Set Icon…" applies to the right-clicked collection, not the selected one, and only to a single one', async () => {
+  const tree = fakeCollectionTree(['library', 'collection', 'collection'], undefined, { 1: '1/ABCD2345', 2: '1/WXYZ6789' });
+  tree.menu = { children: [], append(...nodes) { this.children.push(...nodes); },
+    addEventListener(name, cb) { this[name] = cb; }, removeEventListener() {} };
+  const win = fakeWindow(false, tree);
+  let selection = [1];
+  Object.assign(win.ZoteroPane, {
+    getCollectionTreeRows: () => selection.map(index => tree.view.getRow(index)),
+    getCollectionTreeRow() { throw new Error('removed'); }
+  });
+  const opened = [];
+  const s = setup([win], { icons: { ...collectionIcons, openPicker: options => opened.push(options) } });
+  await s.runtime.start();
+  const item = tree.menu.children[1];
+  const open = () => { tree.menu.popupshowing({ target: tree.menu }); return !item.hidden; };
+  // Zotero 7's own handler on the menu throws for an item it doesn't know.
+  let bubbles = true;
+  const choose = () => { item.listeners.get('command')({ stopPropagation() { bubbles = false; } }); assert.equal(bubbles, false); };
+  assert.equal(open(), true);
+  choose();
+  opened.pop().onChange({ icon: 'star' });
+  assert.deepEqual(s.Zotero.ModernZoteroThemes.collectionIcon('1/ABCD2345'), { icon: 'star' });
+  // Row 2 right-clicked while row 1 stays selected; Zotero unmarks it as the menu closes.
+  tree.rows[2].classes.add('target');
+  assert.equal(open(), true);
+  tree.rows[2].classes.delete('target');
+  choose();
+  assert.equal(opened[0].anchor, tree.rows[2]);
+  opened.pop().onChange({ icon: 'flag' });
+  assert.deepEqual(s.Zotero.ModernZoteroThemes.collectionIcon('1/WXYZ6789'), { icon: 'flag' });
+  assert.deepEqual(s.Zotero.ModernZoteroThemes.collectionIcon('1/ABCD2345'), { icon: 'star' });
+  tree.rows[0].classes.add('target'); assert.equal(open(), false);
+  tree.rows[0].classes.delete('target');
+  selection = [1, 2]; assert.equal(open(), false);
+  s.runtime.stop();
 });
 test('corrupt or foreign collection icon prefs are ignored', async () => {
   const tree = fakeCollectionTree(['library', 'collection'], undefined, { 1: '1/ABCD2345' });
